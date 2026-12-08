@@ -55,6 +55,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 header.site{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;position:relative}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--brand-ink);font:700 1.2rem/1.1 var(--display)}
+.brand-logo{height:49px;width:auto;display:block}
+@media (max-width:900px){.brand-logo{height:40px}}
 .mark{width:40px;height:40px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff;font:700 1.25rem var(--display);flex:0 0 40px}
 .menu{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0}
 .menu>li{position:relative}
@@ -172,7 +174,7 @@ input,select,textarea{width:100%;font:400 16px var(--body);padding:11px 12px;bor
 
 <header class="site">
   <div class="wrap nav">
-    <a class="brand" href="#home"><span class="mark" aria-hidden="true">R</span><span>Rahini Student Portal</span></a>
+    <a class="brand" href="#home"><img class="brand-logo" src="logo.png" alt="Rahini Paramedical College" width="164" height="49"></a>
     <button class="btn btn-ghost btn-sm burger" id="burger" type="button" aria-expanded="false" aria-controls="nav-menu">Menu</button>
     <nav aria-label="Main">
       <ul class="menu nav-menu" id="nav-menu">

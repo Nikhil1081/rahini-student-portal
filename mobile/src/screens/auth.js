@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { Button, Card, Choice, Field, Msg, Screen, Title, colors } from '../ui';
@@ -28,6 +28,7 @@ export function LoginScreen({ navigation }) {
 
   return (
     <Screen>
+      <Image source={require('../../assets/logo.png')} style={{ width: 218, height: 65, alignSelf: 'center', marginBottom: 16 }} resizeMode="contain" accessibilityLabel="Rahini Paramedical College" />
       <Title eyebrow="Rahini Paramedical College">Student login</Title>
       <Card>
         <Msg type="err">{err}</Msg>
