@@ -1,23 +1,41 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 // Set EXPO_PUBLIC_API_URL to the Render API, e.g. https://rahini-api.onrender.com/api
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api';
 
 const TOKEN_KEY = 'rp_token';
+const isWeb = Platform.OS === 'web';
 let token = null;
+
+// Phones keep the token in secure storage. Browsers use localStorage instead.
+const storage = {
+  async get() {
+    if (isWeb) return window.localStorage.getItem(TOKEN_KEY);
+    return SecureStore.getItemAsync(TOKEN_KEY);
+  },
+  async set(value) {
+    if (isWeb) return window.localStorage.setItem(TOKEN_KEY, value);
+    return SecureStore.setItemAsync(TOKEN_KEY, value);
+  },
+  async remove() {
+    if (isWeb) return window.localStorage.removeItem(TOKEN_KEY);
+    return SecureStore.deleteItemAsync(TOKEN_KEY);
+  }
+};
 
 export const session = {
   async load() {
-    token = await SecureStore.getItemAsync(TOKEN_KEY);
+    token = await storage.get();
     return token;
   },
   async save(value) {
     token = value;
-    await SecureStore.setItemAsync(TOKEN_KEY, value);
+    await storage.set(value);
   },
   async clear() {
     token = null;
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await storage.remove();
   },
   get token() {
     return token;

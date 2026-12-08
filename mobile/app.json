@@ -7,14 +7,21 @@
     "scheme": "rahini",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": { "backgroundColor": "#0F5C63" },
+    "splash": {
+      "backgroundColor": "#0F5C63"
+    },
     "ios": {
       "bundleIdentifier": "com.rahiniedu.student",
       "supportsTablet": true
     },
     "android": {
       "package": "com.rahiniedu.student",
-      "adaptiveIcon": { "backgroundColor": "#0F5C63" }
-    }
+      "adaptiveIcon": {
+        "backgroundColor": "#0F5C63"
+      }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }

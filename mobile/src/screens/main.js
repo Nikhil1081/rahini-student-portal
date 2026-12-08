@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { isStaff, useAuth } from '../auth';
@@ -230,6 +230,11 @@ export function ProfileScreen() {
   }
 
   function confirmLogout() {
+    // Alert.alert does nothing on web, so use the browser's confirm dialog there.
+    if (Platform.OS === 'web') {
+      if (window.confirm('Do you want to log out of the portal?')) signOut();
+      return;
+    }
     Alert.alert('Log out', 'Do you want to log out of the portal?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Log out', style: 'destructive', onPress: signOut }
