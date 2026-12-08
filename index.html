@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rahini Student Portal</title>
+<meta name="claude:search" content="Student reference portal for Rahini Paramedical College, a diploma college in Doddaballapura, Karnataka. Visitors browse diploma courses, admissions and FAQs, then register, log in, reset a password and open a student dashboard. Styled to match the college's main website.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Plan: teal and warm amber on a cool off-white. Serif headings, sans body.
+   Sticky header, card grids, one column on phones. Single light theme. */
+:root{
+  --brand:#0F5C63;
+  --brand-ink:#0B3F44;
+  --accent:#E07A2E;
+  --accent-ink:#A9531A;
+  --bg:#F6F8F7;
+  --surface:#FFFFFF;
+  --text:#17302F;
+  --muted:#4F6563;
+  --line:#DCE5E3;
+  --soft:#E6F1F0;
+  --good:#2E7D4F;
+  --warn:#8A5A0E;
+  --bad:#B42318;
+  --display:"Source Serif 4", Georgia, "Times New Roman", serif;
+  --body:"Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:400 17px/1.6 var(--body)}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;color:var(--brand-ink);margin:0 0 .5em}
+h1{font-size:clamp(2rem,4vw,2.9rem)}
+h2,.h2{font-size:clamp(1.45rem,3vw,1.9rem)}
+h3,.h3{font-size:1.2rem}
+p{margin:0 0 1em;max-width:65ch}
+a{color:var(--brand)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 20px}
+.narrow{max-width:820px;margin:0 auto;padding:0 20px}
+.lead{font-size:1.15rem;color:var(--muted);max-width:60ch}
+.eyebrow{font:700 13px/1.4 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 8px}
+.hint{font-size:14px;color:var(--muted);margin-top:4px}
+
+/* Top bar and header */
+.topbar{background:var(--brand-ink);color:#E6F1F0;font-size:14px}
+.topbar .wrap{display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.topbar a{color:#E6F1F0;text-decoration:none}
+.topbar a:hover{text-decoration:underline}
+header.site{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;position:relative}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--brand-ink);font:700 1.2rem/1.1 var(--display)}
+.mark{width:40px;height:40px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff;font:700 1.25rem var(--display);flex:0 0 40px}
+.menu{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0}
+.menu>li{position:relative}
+.menu>li>a,.menu>li>button{display:block;padding:10px 12px;color:var(--text);text-decoration:none;font:600 16px var(--body);background:none;border:0;cursor:pointer;border-radius:8px}
+.menu a:hover,.menu button:hover{background:var(--soft)}
+.menu a[aria-current="page"]{color:var(--brand);background:var(--soft)}
+.sub{display:none;position:absolute;top:100%;left:0;min-width:240px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 10px 30px rgba(11,63,68,.12);list-style:none;margin:0}
+.has-sub:focus-within>.sub{display:block}
+.sub a{display:block;padding:9px 12px;border-radius:6px;color:var(--text);text-decoration:none;font-weight:400}
+@media (min-width:901px){.has-sub:hover>.sub{display:block}}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:999px;border:2px solid transparent;font:600 16px var(--body);text-decoration:none;cursor:pointer;background:var(--brand);color:#fff}
+.btn:hover{background:var(--brand-ink);color:#fff}
+.btn-accent{background:var(--accent);color:var(--text)}
+.btn-accent:hover{background:#F0924F;color:var(--text)}
+.btn-ghost{background:transparent;color:var(--brand);border-color:var(--brand)}
+.btn-ghost:hover{background:var(--soft);color:var(--brand-ink)}
+.btn-sm{padding:8px 14px;font-size:15px}
+.btn-block{width:100%}
+.burger{display:none}
+
+/* Layout blocks */
+main{min-height:70vh;padding-bottom:24px;outline:none}
+.hero{background:var(--soft);padding:64px 0;border-bottom:1px solid #CFE3E0}
+.hero-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:40px;align-items:center}
+.page-head{background:var(--soft);padding:48px 0 40px;border-bottom:1px solid #CFE3E0}
+.section{padding:56px 0}
+.section.alt{background:var(--surface);border-block:1px solid var(--line)}
+.section-head{margin-bottom:24px}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px}
+.course{display:flex;flex-direction:column;gap:8px}
+.course a{margin-top:auto;font-weight:600}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--brand-ink);margin:0 0 6px}
+.pill.muted{background:#F1EEE8;color:#5C4A2A}
+.facts{margin:0}
+.facts div{padding:12px 0;border-bottom:1px solid var(--line)}
+.facts div:last-child{border-bottom:0}
+.facts dt{color:var(--muted);font-size:14px}
+.facts dd{margin:0;font-weight:600;color:var(--brand-ink)}
+.check{list-style:none;padding:0;margin:0 0 16px}
+.check li{position:relative;padding:6px 0 6px 26px}
+.check li::before{content:"";position:absolute;left:0;top:14px;width:10px;height:10px;border-radius:2px;background:var(--accent)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.steps li{counter-increment:s;display:flex;gap:14px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.steps li::before{content:counter(s);flex:0 0 32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600;color:var(--brand-ink)}
+details p{margin:10px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:0}
+figure{margin:0}
+figcaption{margin-top:8px;font-weight:600;color:var(--brand-ink)}
+.ph{aspect-ratio:4/3;border-radius:12px;background:var(--soft);border:1px dashed #8FB4B0;display:grid;place-items:center;color:var(--muted);font-size:15px}
+
+/* Forms and messages */
+.auth-wrap{padding:48px 0}
+.auth{max-width:460px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px}
+.field{margin-bottom:16px}
+label{display:block;font-weight:600;margin-bottom:6px;font-size:15px}
+input,select,textarea{width:100%;font:400 16px var(--body);padding:11px 12px;border:1px solid #8AA4A1;border-radius:8px;background:#fff;color:var(--text)}
+.check-row{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:6px 0 18px}
+.check-row input{width:auto;margin-top:5px}
+.row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:15px;margin-top:16px}
+.msg{padding:12px 14px;border-radius:10px;margin-bottom:16px;font-size:15px}
+.msg.ok{background:#E3F4EA;color:#17553A;border:1px solid #B9E0C8}
+.msg.err{background:#FDECEA;color:#7A1B14;border:1px solid #F3B9B3}
+.msg.info{background:var(--soft);color:var(--brand-ink);border:1px solid #B8D9D6}
+.msg.info strong{font-size:1.1em}
+
+/* Student portal */
+.portal{display:grid;grid-template-columns:240px 1fr;gap:24px;align-items:start;padding:36px 0}
+.side{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;position:sticky;top:96px}
+.side-id{font-weight:700;color:var(--brand-ink);padding:8px 12px;margin:0 0 6px}
+.side nav{display:grid;gap:2px;margin-bottom:12px}
+.side nav a{display:block;padding:10px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-weight:600}
+.side nav a:hover{background:var(--soft)}
+.side nav a[aria-current="page"]{background:var(--soft);color:var(--brand)}
+.portal-main{min-width:0}
+.portal-main h1{font-size:clamp(1.6rem,3vw,2.2rem)}
+.table-wrap{overflow-x:auto}
+
+/* Footer */
+.footer{background:var(--brand-ink);color:#D6E7E5;padding:48px 0 24px;margin-top:auto}
+.footer a{color:#fff}
+.footer h3{color:#fff;font:700 1.05rem var(--body);margin-bottom:10px}
+.footer p{max-width:none}
+.flinks{list-style:none;margin:0;padding:0}
+.flinks li{margin-bottom:6px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:28px}
+.fine{border-top:1px solid #2A5A5E;margin-top:32px;padding-top:18px;font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media (max-width:900px){
+  .burger{display:inline-flex}
+  .nav{flex-wrap:wrap;padding-top:12px;padding-bottom:12px;min-height:0}
+  .nav-menu{display:none;position:absolute;left:0;right:0;top:100%;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 20px;flex-direction:column;align-items:stretch;box-shadow:0 12px 24px rgba(11,63,68,.12);z-index:30}
+  .nav-menu.open{display:flex}
+  .sub{position:static;display:none;box-shadow:none;border:0;padding:0 0 0 12px;min-width:0}
+  .has-sub.open>.sub{display:block}
+  .hero-grid,.grid2,.portal{grid-template-columns:1fr}
+  .grid3{grid-template-columns:1fr}
+  .side{position:static}
+  .hero{padding:40px 0}
+}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap">
+    <span>Rahini Paramedical College · Doddaballapura, Karnataka</span>
+    <span><a href="tel:+919945344559">+91 99453 44559</a> · <a href="mailto:info@rahiniedu.com">info@rahiniedu.com</a></span>
+  </div>
+</div>
+
+<header class="site">
+  <div class="wrap nav">
+    <a class="brand" href="#home"><span class="mark" aria-hidden="true">R</span><span>Rahini Student Portal</span></a>
+    <button class="btn btn-ghost btn-sm burger" id="burger" type="button" aria-expanded="false" aria-controls="nav-menu">Menu</button>
+    <nav aria-label="Main">
+      <ul class="menu nav-menu" id="nav-menu">
+        <li><a href="#home">Home</a></li>
+        <li><a href="#about">About us</a></li>
+        <li class="has-sub">
+          <button type="button" aria-haspopup="true">Diploma Courses</button>
+          <ul class="sub">
+            <li><a href="#dmlt">DMLT</a></li>
+            <li><a href="#otat">OTAT</a></li>
+            <li><a href="#dmit">DMIT</a></li>
+            <li><a href="#ddt">DDT</a></li>
+            <li><a href="#courses">All diploma courses</a></li>
+          </ul>
+        </li>
+        <li class="has-sub">
+          <button type="button" aria-haspopup="true">Students Corner</button>
+          <ul class="sub">
+            <li><a href="#career">Career Guidance</a></li>
+            <li><a href="#gallery">Media Gallery</a></li>
+            <li><a href="#admissions">Admissions</a></li>
+            <li><a href="#faqs">FAQs</a></li>
+          </ul>
+        </li>
+        <li><a href="#contact">Contact us</a></li>
+      </ul>
+    </nav>
+    <div class="actions" id="auth-actions"></div>
+  </div>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <h3>Rahini Paramedical College</h3>
+        <p>2nd Floor, Above Union Bank of India, Shenigarpete, Doddaballapura, Bengaluru Rural Dist., Karnataka 561 203</p>
+      </div>
+      <div>
+        <h3>Contact</h3>
+        <p><a href="tel:+919945344559">+91 99453 44559</a><br><a href="tel:+918197964739">+91 81979 64739</a><br><a href="tel:+919986144559">+91 99861 44559</a></p>
+        <p><a href="mailto:info@rahiniedu.com">info@rahiniedu.com</a><br><a href="mailto:chairman@rahiniedu.com">chairman@rahiniedu.com</a></p>
+      </div>
+      <div>
+        <h3>Students</h3>
+        <ul class="flinks">
+          <li><a href="#courses">Diploma courses</a></li>
+          <li><a href="#admissions">Admissions</a></li>
+          <li><a href="#faqs">FAQs</a></li>
+          <li><a href="#register">Apply now</a></li>
+          <li><a href="#login">Student login</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Main website</h3>
+        <ul class="flinks">
+          <li><a href="https://www.rahiniedu.com">rahiniedu.com</a></li>
+          <li><a href="https://wa.me/919945344559">WhatsApp us</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="fine">
+      <span>© <span id="yr"></span> Rahini Paramedical College. All rights reserved.</span>
+      <span>Terms &amp; Conditions · Privacy Policy · Cookie Policy</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- Config ---------- */
+// Demo mode: no email service is connected, so the reset code is shown on screen.
+// Set to false once a real email sender is wired in.
+const DEMO_SHOW_RESET_CODE = true;
+const RESET_TTL_MS = 15 * 60 * 1000;
+// WhatsApp number that receives referral leads (country code + number, no +).
+const ADMIN_WHATSAPP = '919945344559';
+
+/* ---------- Content ---------- */
+const COURSES = {
+  dmlt: {
+    code: 'DMLT',
+    name: 'Diploma in Medical Laboratory Technology',
+    blurb: 'Learn to run the tests doctors rely on: blood, urine and tissue analysis in a clinical laboratory.',
+    learn: ['Sample collection and handling', 'Haematology and biochemistry', 'Microbiology basics', 'Quality control and laboratory safety'],
+    careers: ['Clinical laboratory technician', 'Pathology lab assistant', 'Blood bank support']
+  },
+  otat: {
+    code: 'OTAT',
+    name: 'Operation Theatre & Anaesthesia Technology',
+    blurb: 'Prepare and support operation theatres and anaesthesia teams during surgical procedures.',
+    learn: ['Sterilisation and theatre asepsis', 'Surgical instruments and equipment', 'Anaesthesia machine and monitoring basics', 'Patient positioning and theatre workflow'],
+    careers: ['Operation theatre technician', 'Anaesthesia technician', 'Central sterile services']
+  },
+  dmit: {
+    code: 'DMIT',
+    name: 'Diploma in Medical Imaging Technology',
+    blurb: 'Operate and support the imaging equipment that doctors use for diagnosis.',
+    learn: ['X-ray and radiography basics', 'Ultrasound, CT and MRI support', 'Radiation safety', 'Patient care in imaging'],
+    careers: ['Radiology technician', 'Imaging centre assistant', 'Diagnostic centre roles']
+  },
+  ddt: {
+    code: 'DDT',
+    name: 'Diploma in Dialysis Technology',
+    blurb: 'Support patients on dialysis and keep dialysis equipment safe and running.',
+    learn: ['Haemodialysis machine operation', 'Water treatment and dialysate', 'Infection control', 'Patient monitoring during dialysis'],
+    careers: ['Dialysis technician', 'Nephrology unit support', 'Dialysis centre roles']
+  }
+};
+
+const WHY = ['Affordable education', 'Experienced teachers', 'Real-time hospital training', 'Job-focused courses', 'Placement support'];
+const ACADEMIC = ['One-on-one mentorship', 'Remedial classes', 'Tuition support', 'Workshops'];
+const CAREER = ['Internships', 'Placement assistance', 'Career counselling', 'Skill development'];
+const STEPS = [
+  'Fill in the application',
+  'Submit your documents',
+  'Eligibility check or interview',
+  'Pay the fee',
+  'Attend orientation'
+];
+const FAQS = [
+  { q: 'Who can apply?', a: 'Check eligibility with the admissions office. Requirements can differ by course.' },
+  { q: 'Is the training practical?', a: 'Yes. The college pairs classroom learning with real-time hospital training.' },
+  { q: 'Is financial support available?', a: 'Tuition support is available. Ask the admissions office about current options.' },
+  { q: 'Does the college help with placements?', a: 'Internships, placement assistance and career counselling are part of the programme.' },
+  { q: 'How do I apply?', a: 'Register on this portal, then complete the five-step admission process.' },
+  { q: 'I forgot my portal password. What now?', a: 'Use Forgot password on the login page to get a reset code.' },
+  { q: 'How do I reach the college?', a: 'Call +91 99453 44559 or email info@rahiniedu.com.' }
+];
+
+const PAGE_TITLES = {
+  home: 'Home', about: 'About us', courses: 'Diploma courses',
+  dmlt: 'DMLT', otat: 'OTAT', dmit: 'DMIT', ddt: 'DDT',
+  career: 'Career guidance', gallery: 'Media gallery', admissions: 'Admissions',
+  faqs: 'FAQs', contact: 'Contact us', login: 'Student login',
+  register: 'Apply and register', forgot: 'Forgot password', reset: 'Reset password',
+  portal: 'Student dashboard', 'portal-notices': 'Notices', 'portal-profile': 'Profile', 'portal-refer': 'Refer a friend'
+};
+
+/* ---------- Helpers ---------- */
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app = $('#app');
+let flash = null;
+let prefCourse = null;
+
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
+  },
+  del(key) { try { localStorage.removeItem(key); } catch (e) {} }
+};
+const USERS_KEY = 'rp_users', SESSION_KEY = 'rp_session', COUNTER_KEY = 'rp_counter';
+
+function getUsers() { return store.get(USERS_KEY, {}); }
+function saveUsers(users) { return store.set(USERS_KEY, users); }
+function setFlash(type, text) { flash = { type, text }; }
+function flashHtml() {
+  if (!flash) return '';
+  const f = flash; flash = null;
+  return '<div class="msg ' + f.type + '" role="status">' + esc(f.text) + '</div>';
+}
+function showMsg(el, type, text) {
+  el.innerHTML = '<div class="msg ' + type + '" role="alert">' + esc(text) + '</div>';
+}
+function go(route) {
+  if (location.hash === '#' + route) render(); else location.hash = route;
+}
+function pageHead(eyebrow, title, lead) {
+  return '<section class="page-head"><div class="wrap">' +
+    '<p class="eyebrow">' + esc(eyebrow) + '</p>' +
+    '<h1>' + esc(title) + '</h1>' +
+    (lead ? '<p class="lead">' + esc(lead) + '</p>' : '') +
+    '</div></section>';
+}
+function list(items) { return '<ul class="check">' + items.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>'; }
+function courseCard(key) {
+  const c = COURSES[key];
+  return '<article class="card course"><span class="pill">' + esc(c.code) + '</span>' +
+    '<h3>' + esc(c.name) + '</h3><p>' + esc(c.blurb) + '</p>' +
+    '<a href="#' + key + '" data-course="' + key + '">Learn more &rarr;</a></article>';
+}
+function faqItem(f) { return '<details><summary>' + esc(f.q) + '</summary><p>' + esc(f.a) + '</p></details>'; }
+
+async function hashPassword(email, password) {
+  if (!window.crypto || !crypto.subtle) throw new Error('This browser cannot secure your password. Open the portal over HTTPS.');
+  const data = new TextEncoder().encode('rp1:' + email.toLowerCase() + ':' + password);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function randomCode() {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return String(100000 + (a[0] % 900000));
+}
+function nextStudentId() {
+  const n = store.get(COUNTER_KEY, 0) + 1;
+  store.set(COUNTER_KEY, n);
+  return 'RPMC-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0');
+}
+function validatePassword(pw) {
+  if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+    return 'Use at least 8 characters, with a letter and a number.';
+  }
+  return null;
+}
+function validateRegistration(v) {
+  if (v.name.length < 2) return 'Enter your full name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) return 'Enter a valid email address.';
+  if (!/^\+?\d{10,13}$/.test(v.mobile)) return 'Enter a mobile number with 10 to 13 digits.';
+  if (!COURSES[v.course]) return 'Choose a diploma course.';
+  const pwProblem = validatePassword(v.pw);
+  if (pwProblem) return pwProblem;
+  if (v.pw !== v.cpw) return 'Passwords do not match.';
+  if (!v.terms) return 'Please accept the terms to continue.';
+  return null;
+}
+
+/* ---------- Views ---------- */
+function homeView() {
+  return '' +
+  '<section class="hero"><div class="wrap hero-grid">' +
+    '<div>' +
+      '<p class="eyebrow">Rahini Paramedical College · Since 2019</p>' +
+      '<h1>Building Global Healthcare Professionals from Karnataka\'s Heartland</h1>' +
+      '<p class="lead">Affordable, practical diploma programmes with real hospital training, designed for students from small towns and cities alike.</p>' +
+      '<div class="actions" style="margin-top:20px"><a class="btn btn-accent" href="#register">Apply now</a><a class="btn btn-ghost" href="#courses">Explore diploma courses</a></div>' +
+    '</div>' +
+    '<aside class="card" aria-labelledby="glance">' +
+      '<h2 class="h3" id="glance">At a glance</h2>' +
+      '<dl class="facts">' +
+        '<div><dt>Diploma programmes</dt><dd>DMLT, OTAT, DMIT, DDT</dd></div>' +
+        '<div><dt>Study format</dt><dd>Full-time diploma</dd></div>' +
+        '<div><dt>Training</dt><dd>Real-time hospital training</dd></div>' +
+        '<div><dt>Campus</dt><dd>Doddaballapura, Bengaluru Rural, Karnataka</dd></div>' +
+      '</dl>' +
+    '</aside>' +
+  '</div></section>' +
+
+  '<section class="section"><div class="wrap">' +
+    '<div class="section-head"><p class="eyebrow">Diploma courses</p><h2>Choose your path in healthcare</h2></div>' +
+    '<div class="grid">' + Object.keys(COURSES).map(courseCard).join('') + '</div>' +
+  '</div></section>' +
+
+  '<section class="section alt"><div class="wrap grid2">' +
+    '<div><p class="eyebrow">Why Rahini</p><h2>Why Rahini Paramedical College?</h2>' + list(WHY) + '</div>' +
+    '<div><p class="eyebrow">Support</p><h2>Study and career support</h2>' +
+      '<h3>Academic support</h3>' + list(ACADEMIC) +
+      '<h3>Career development</h3>' + list(CAREER) +
+    '</div>' +
+  '</div></section>' +
+
+  '<section class="section"><div class="wrap">' +
+    '<div class="section-head"><p class="eyebrow">Admissions</p><h2>Five steps to join</h2></div>' +
+    '<ol class="steps">' + STEPS.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+    '<p style="margin-top:20px"><a class="btn btn-accent" href="#register">Start your application</a></p>' +
+  '</div></section>' +
+
+  '<section class="section alt"><div class="narrow">' +
+    '<p class="eyebrow">Questions</p><h2>Frequently asked</h2>' +
+    FAQS.slice(0, 3).map(faqItem).join('') +
+    '<p><a href="#faqs">See all questions</a></p>' +
+  '</div></section>';
+}
+
+function aboutView() {
+  return pageHead('About us', 'Affordable, practical healthcare education',
+    'Rahini Paramedical College began in 2019 in Doddaballapura, Karnataka.') +
+  '<section class="section"><div class="narrow">' +
+    '<p>Our goal is affordable, practical education for students from small towns, so that talent from every background can build a healthcare career.</p>' +
+    '<p>Our teachers bring experience into the classroom. Students also train in real hospital settings, so they learn the work as well as the theory.</p>' +
+    '<p>We focus on job-ready skills. Mentorship, remedial classes, tuition support and workshops help students keep up. Internships, placement assistance and counselling help them move into work.</p>' +
+    '<p><a class="btn btn-accent" href="#register">Apply now</a></p>' +
+  '</div></section>';
+}
+
+function coursesView() {
+  return pageHead('Diploma courses', 'Four diploma programmes',
+    'Full-time diplomas in medical laboratory, operation theatre, imaging and dialysis technology.') +
+  '<section class="section"><div class="wrap"><div class="grid">' +
+    Object.keys(COURSES).map(courseCard).join('') +
+  '</div></div></section>';
+}
+
+function courseView(key) {
+  const c = COURSES[key];
+  return pageHead(c.code, c.name, c.blurb) +
+  '<section class="section"><div class="wrap grid2">' +
+    '<div class="card"><h2 class="h3">What you will learn</h2>' + list(c.learn) + '</div>' +
+    '<div class="card"><h2 class="h3">Career paths</h2>' + list(c.careers) +
+      '<p class="hint">Duration, eligibility and fees: confirm these with the admissions office before you apply.</p>' +
+      '<p style="margin-top:16px"><a class="btn btn-accent" href="#register" data-course="' + key + '">Apply for ' + esc(c.code) + '</a></p>' +
+    '</div>' +
+  '</div></section>';
+}
+
+function careerView() {
+  const topics = [
+    ['Choosing your diploma', 'Compare the four programmes against your interests and the work each one leads to.'],
+    ['Internships and hospital training', 'Practical placements give you hands-on time in real clinical settings.'],
+    ['Placement assistance', 'The placement team helps students prepare for interviews and find openings.'],
+    ['Skill development', 'Workshops build the communication and technical skills employers look for.']
+  ];
+  return pageHead('Students Corner', 'Career guidance', 'Practical help for choosing a course and starting your career.') +
+  '<section class="section"><div class="wrap"><div class="grid">' +
+    topics.map((t) => '<article class="card"><h3>' + esc(t[0]) + '</h3><p>' + esc(t[1]) + '</p></article>').join('') +
+  '</div></div></section>';
+}
+
+function galleryView() {
+  const captions = ['Campus', 'Hospital training', 'Classroom', 'Orientation', 'Workshops', 'Student life'];
+  return pageHead('Students Corner', 'Media gallery', 'Campus and student photos.') +
+  '<section class="section"><div class="wrap"><div class="tiles">' +
+    captions.map((c) => '<figure><div class="ph" role="img" aria-label="Photo to be added: ' + esc(c) + '">Photo to be added</div><figcaption>' + esc(c) + '</figcaption></figure>').join('') +
+  '</div></div></section>';
+}
+
+function admissionsView() {
+  return pageHead('Students Corner', 'Admissions', 'Five steps from application to orientation.') +
+  '<section class="section"><div class="wrap grid2">' +
+    '<ol class="steps">' + STEPS.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
+    '<div class="card"><h2 class="h3">Start here</h2>' +
+      '<p>Create a portal account to begin your application. You will get a student ID that you can use to log in.</p>' +
+      '<p><a class="btn btn-accent" href="#register">Register now</a></p>' +
+      '<p class="hint">Fees, eligibility and documents: contact the admissions office at +91 99453 44559.</p>' +
+    '</div>' +
+  '</div></section>';
+}
+
+function faqsView() {
+  return pageHead('Students Corner', 'Frequently asked questions', 'Answers to common questions about courses, admissions and the portal.') +
+  '<section class="section"><div class="narrow">' + FAQS.map(faqItem).join('') + '</div></section>';
+}
+
+function contactView() {
+  return pageHead('Contact us', 'Visit or call the campus', 'Find us in Doddaballapura or reach the admissions team.') +
+  '<section class="section"><div class="wrap grid2">' +
+    '<div class="card"><h2 class="h3">Address</h2>' +
+      '<p>2nd Floor, Above Union Bank of India, Shenigarpete, Doddaballapura, Bengaluru Rural Dist., Karnataka 561 203</p>' +
+      '<p><a href="https://www.google.com/maps/search/?api=1&amp;query=Rahini+Paramedical+College+Doddaballapura">Open in Google Maps</a></p>' +
+    '</div>' +
+    '<div class="card"><h2 class="h3">Phone and email</h2>' +
+      '<p><a href="tel:+919945344559">+91 99453 44559</a><br><a href="tel:+918197964739">+91 81979 64739</a><br><a href="tel:+919986144559">+91 99861 44559</a></p>' +
+      '<p><a href="mailto:info@rahiniedu.com">info@rahiniedu.com</a><br><a href="mailto:chairman@rahiniedu.com">chairman@rahiniedu.com</a></p>' +
+      '<p><a class="btn btn-accent btn-sm" href="https://wa.me/919945344559">WhatsApp us</a></p>' +
+    '</div>' +
+  '</div></section>';
+}
+
+function loginView() {
+  return '<section class="auth-wrap"><div class="auth">' +
+    '<h1 class="h2">Student login</h1>' +
+    flashHtml() +
+    '<form id="login-form" novalidate>' +
+      '<div class="field"><label for="l-email">Email address</label><input id="l-email" type="email" autocomplete="username" required></div>' +
+      '<div class="field"><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required></div>' +
+      '<div id="l-msg" aria-live="polite"></div>' +
+      '<button class="btn btn-block" type="submit">Log in</button>' +
+    '</form>' +
+    '<div class="row"><a href="#forgot">Forgot password?</a><a href="#register">New student? Register</a></div>' +
+  '</div></section>';
+}
+
+function registerView() {
+  const options = Object.keys(COURSES).map((k) =>
+    '<option value="' + k + '"' + (k === prefCourse ? ' selected' : '') + '>' + esc(COURSES[k].code) + ' · ' + esc(COURSES[k].name) + '</option>'
+  ).join('');
+  return '<section class="auth-wrap"><div class="auth">' +
+    '<h1 class="h2">Create your account</h1>' +
+    '<p class="hint" style="margin-bottom:20px">Demo portal: accounts are saved in this browser only.</p>' +
+    flashHtml() +
+    '<form id="reg-form" novalidate>' +
+      '<div class="field"><label for="r-name">Full name</label><input id="r-name" type="text" autocomplete="name" required></div>' +
+      '<div class="field"><label for="r-email">Email address</label><input id="r-email" type="email" autocomplete="email" required></div>' +
+      '<div class="field"><label for="r-mobile">Mobile number</label><input id="r-mobile" type="tel" autocomplete="tel" inputmode="tel" required><div class="hint">Include the country code if you are outside India.</div></div>' +
+      '<div class="field"><label for="r-course">Diploma course</label><select id="r-course" required><option value="">Choose a course</option>' + options + '</select></div>' +
+      '<div class="field"><label for="r-pass">Password</label><input id="r-pass" type="password" autocomplete="new-password" required><div class="hint">At least 8 characters, with a letter and a number.</div></div>' +
+      '<div class="field"><label for="r-pass2">Confirm password</label><input id="r-pass2" type="password" autocomplete="new-password" required></div>' +
+      '<label class="check-row"><input id="r-terms" type="checkbox"> <span>I agree to the terms and privacy policy of Rahini Paramedical College.</span></label>' +
+      '<div id="r-msg" aria-live="polite"></div>' +
+      '<button class="btn btn-accent btn-block" type="submit">Create account</button>' +
+    '</form>' +
+    '<div class="row"><span>Already registered?</span><a href="#login">Log in</a></div>' +
+  '</div></section>';
+}
+
+function forgotView() {
+  return '<section class="auth-wrap"><div class="auth">' +
+    '<h1 class="h2">Forgot password</h1>' +
+    '<p class="hint" style="margin-bottom:20px">Enter the email you registered with. We will create a reset code for you.</p>' +
+    flashHtml() +
+    '<form id="fg-form" novalidate>' +
+      '<div class="field"><label for="f-email">Email address</label><input id="f-email" type="email" autocomplete="username" required></div>' +
+      '<div id="f-msg" aria-live="polite"></div>' +
+      '<button class="btn btn-block" type="submit">Send reset code</button>' +
+    '</form>' +
+    '<div class="row"><a href="#reset">I already have a code</a><a href="#login">Back to login</a></div>' +
+  '</div></section>';
+}
+
+function resetView() {
+  return '<section class="auth-wrap"><div class="auth">' +
+    '<h1 class="h2">Reset password</h1>' +
+    '<p class="hint" style="margin-bottom:20px">Enter the 6-digit code and choose a new password. The code expires after 15 minutes.</p>' +
+    flashHtml() +
+    '<form id="rs-form" novalidate>' +
+      '<div class="field"><label for="s-email">Email address</label><input id="s-email" type="email" autocomplete="username" required></div>' +
+      '<div class="field"><label for="s-code">Reset code</label><input id="s-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></div>' +
+      '<div class="field"><label for="s-pass">New password</label><input id="s-pass" type="password" autocomplete="new-password" required><div class="hint">At least 8 characters, with a letter and a number.</div></div>' +
+      '<div class="field"><label for="s-pass2">Confirm new password</label><input id="s-pass2" type="password" autocomplete="new-password" required></div>' +
+      '<div id="s-msg" aria-live="polite"></div>' +
+      '<button class="btn btn-block" type="submit">Set new password</button>' +
+    '</form>' +
+    '<div class="row"><a href="#forgot">Request a new code</a><a href="#login">Back to login</a></div>' +
+  '</div></section>';
+}
+
+function portalLayout(user, current, body) {
+  const cur = (name) => current === name ? ' aria-current="page"' : '';
+  return '<section class="wrap"><div class="portal">' +
+    '<aside class="side" aria-label="Student portal">' +
+      '<p class="side-id">' + esc(user.name) + '<br><span class="hint">' + esc(user.studentId) + '</span></p>' +
+      '<nav>' +
+        '<a href="#portal"' + cur('portal') + '>Dashboard</a>' +
+        '<a href="#portal-notices"' + cur('portal-notices') + '>Notices</a>' +
+        '<a href="#portal-profile"' + cur('portal-profile') + '>Profile</a>' +
+        '<a href="#portal-refer"' + cur('portal-refer') + '>Refer a friend</a>' +
+        '<a href="#' + esc(user.course) + '">My course</a>' +
+        '<a href="#contact">Contact admissions</a>' +
+      '</nav>' +
+      '<button class="btn btn-ghost btn-block btn-sm" data-action="logout" type="button">Log out</button>' +
+    '</aside>' +
+    '<div class="portal-main">' + flashHtml() + body + '</div>' +
+  '</div></section>';
+}
+
+function dashboardView(user) {
+  const first = user.name.split(' ')[0];
+  const course = COURSES[user.course];
+  return '<h1>Welcome, ' + esc(first) + '</h1>' +
+  '<div class="grid3" style="margin-bottom:20px">' +
+    '<div class="card"><p class="hint" style="margin:0">Student ID</p><p style="font-weight:700;color:var(--brand-ink);margin:4px 0 0">' + esc(user.studentId) + '</p></div>' +
+    '<div class="card"><p class="hint" style="margin:0">Course</p><p style="font-weight:700;color:var(--brand-ink);margin:4px 0 0">' + esc(course ? course.code : user.course) + '</p></div>' +
+    '<div class="card"><p class="hint" style="margin:0">Status</p><p style="margin:6px 0 0"><span class="pill">Registered</span></p></div>' +
+  '</div>' +
+  '<div class="card" style="margin-bottom:20px"><h2 class="h3">Next steps</h2>' +
+    '<ol class="steps">' +
+      '<li>Check that your profile and mobile number are correct.</li>' +
+      '<li>Submit your documents to the admissions office.</li>' +
+      '<li>Attend orientation when the college invites you.</li>' +
+    '</ol>' +
+    '<p style="margin-top:16px"><a href="#portal-profile">Update your profile</a></p>' +
+  '</div>' +
+  '<div class="card" style="margin-bottom:20px"><h2 class="h3">Refer a friend</h2>' +
+    '<p>Know someone who would like a healthcare diploma? Send us their details.</p>' +
+    '<p><a href="#portal-refer">Refer a friend</a></p></div>' +
+    '<div class="card"><h2 class="h3">Your course</h2>' +
+    (course ? '<p>' + esc(course.name) + '</p><p><a href="#' + esc(user.course) + '">View course details</a></p>' : '') +
+  '</div>';
+}
+
+function noticesView() {
+  return '<h1>Notices</h1>' +
+  '<p class="hint">Sample notices. Live notices will appear here once the college office publishes them.</p>' +
+  '<div class="card" style="margin-top:16px"><span class="pill muted">Sample</span><h3>Orientation schedule</h3><p>Dates will be announced by the admissions office.</p></div>' +
+  '<div class="card" style="margin-top:12px"><span class="pill muted">Sample</span><h3>Document submission</h3><p>Bring the original certificates for verification at the campus office.</p></div>';
+}
+
+function profileView(user) {
+  return '<h1>Profile</h1>' +
+  '<div class="card" style="max-width:560px">' +
+    '<form id="pf-form" novalidate>' +
+      '<div class="field"><label for="p-name">Full name</label><input id="p-name" type="text" value="' + esc(user.name) + '" required></div>' +
+      '<div class="field"><label for="p-mobile">Mobile number</label><input id="p-mobile" type="tel" inputmode="tel" value="' + esc(user.mobile) + '" required></div>' +
+      '<p class="hint">Email: ' + esc(user.email) + '<br>Course: ' + esc(user.course ? COURSES[user.course].code : '') + '<br>Student ID: ' + esc(user.studentId) + '</p>' +
+      '<div id="p-msg" aria-live="polite" style="margin-top:12px"></div>' +
+      '<button class="btn" type="submit">Save changes</button>' +
+    '</form>' +
+    '<p style="margin-top:20px"><a href="#forgot">Change password</a></p>' +
+  '</div>';
+}
+
+let pendingRefer = null;
+
+function getReferrals() { return store.get('rp_referrals', []); }
+function saveReferrals(list) { return store.set('rp_referrals', list); }
+
+function referView(user) {
+  const options = Object.keys(COURSES).map((k) =>
+    '<option value="' + k + '">' + esc(COURSES[k].code) + ' · ' + esc(COURSES[k].name) + '</option>'
+  ).join('');
+  let result = '';
+  const shown = pendingRefer;
+  pendingRefer = null;
+  if (shown) {
+    result = '<div class="card" style="max-width:620px;margin-bottom:24px"><h2 class="h3">Referral ready: ' + esc(shown.id) + '</h2>' +
+      '<p>Tap the button to send the details to the admissions team on WhatsApp. WhatsApp opens with the message filled in. Press Send to deliver it.</p>' +
+      '<p><a class="btn btn-accent" href="' + shown.url + '" target="_blank" rel="noopener">Send to admissions on WhatsApp</a></p>' +
+      '<p class="hint">The referral is saved on this device. The admissions team receives it only when you send the WhatsApp message.</p></div>';
+  }
+  const mine = getReferrals().filter((r) => r.referrerId === user.studentId).reverse();
+  const rows = mine.map((r) =>
+    '<tr><td>' + esc(r.name) + '</td><td>' + esc(COURSES[r.course] ? COURSES[r.course].code : r.course) + '</td><td>' + esc(r.status) + '</td><td>' + esc(new Date(r.createdAt).toLocaleDateString('en-IN')) + '</td></tr>'
+  ).join('');
+  return '<h1>Refer a friend</h1>' +
+    '<p class="lead">Know someone who would like a healthcare diploma? Send us their details and the admissions team will reach out.</p>' +
+    flashHtml() +
+    '<div class="card" style="max-width:620px;margin-bottom:24px"><form id="rf-form" novalidate>' +
+      '<div class="field"><label for="f-name">Friend\'s full name</label><input id="f-name" type="text" required></div>' +
+      '<div class="field"><label for="f-mobile">Friend\'s mobile number</label><input id="f-mobile" type="tel" inputmode="tel" required></div>' +
+      '<div class="field"><label for="f-email">Friend\'s email (optional)</label><input id="f-email" type="email"></div>' +
+      '<div class="field"><label for="f-course">Interested course</label><select id="f-course" required><option value="">Choose a course</option>' + options + '</select></div>' +
+      '<div class="field"><label for="f-note">Note (optional)</label><textarea id="f-note" rows="3"></textarea></div>' +
+      '<div id="rf-msg" aria-live="polite"></div>' +
+      '<button class="btn btn-accent" type="submit">Prepare referral</button>' +
+    '</form></div>' +
+    result +
+    '<h2 class="h3">Your referrals</h2>' +
+    (mine.length
+      ? '<div class="table-wrap"><table class="table"><thead><tr><th>Friend</th><th>Course</th><th>Status</th><th>Date</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      : '<p class="hint">You have not referred anyone yet.</p>');
+}
+
+const views = {
+  home: homeView,
+  about: aboutView,
+  courses: coursesView,
+  career: careerView,
+  gallery: galleryView,
+  admissions: admissionsView,
+  faqs: faqsView,
+  contact: contactView,
+  login: loginView,
+  register: registerView,
+  forgot: forgotView,
+  reset: resetView,
+  portal: (u) => portalLayout(u, 'portal', dashboardView(u)),
+  'portal-notices': (u) => portalLayout(u, 'portal-notices', noticesView()),
+  'portal-profile': (u) => portalLayout(u, 'portal-profile', profileView(u)),
+  'portal-refer': (u) => portalLayout(u, 'portal-refer', referView(u))
+};
+Object.keys(COURSES).forEach((k) => { views[k] = () => courseView(k); });
+
+/* ---------- Binders (form handlers) ---------- */
+function bindLogin() {
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#l-msg');
+    try {
+      const email = $('#l-email').value.trim().toLowerCase();
+      const pw = $('#l-pass').value;
+      const u = getUsers()[email];
+      const ok = u && (await hashPassword(email, pw)) === u.hash;
+      if (!ok) { showMsg(msg, 'err', 'Email or password is incorrect.'); return; }
+      store.set(SESSION_KEY, { email });
+      setFlash('ok', 'Welcome back, ' + u.name + '.');
+      go('portal');
+    } catch (err) { showMsg(msg, 'err', err.message); }
+  });
+}
+
+function bindRegister() {
+  $('#reg-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#r-msg');
+    try {
+      const v = {
+        name: $('#r-name').value.trim(),
+        email: $('#r-email').value.trim().toLowerCase(),
+        mobile: $('#r-mobile').value.replace(/[\s-]/g, ''),
+        course: $('#r-course').value,
+        pw: $('#r-pass').value,
+        cpw: $('#r-pass2').value,
+        terms: $('#r-terms').checked
+      };
+      const problem = validateRegistration(v);
+      if (problem) { showMsg(msg, 'err', problem); return; }
+      const users = getUsers();
+      if (users[v.email]) { showMsg(msg, 'err', 'An account with this email already exists. Log in or reset your password.'); return; }
+      const id = nextStudentId();
+      const hash = await hashPassword(v.email, v.pw);
+      users[v.email] = { name: v.name, email: v.email, mobile: v.mobile, course: v.course, studentId: id, hash, createdAt: new Date().toISOString(), reset: null };
+      if (!saveUsers(users)) throw new Error('This browser cannot save your account. Allow site storage and try again.');
+      store.set(SESSION_KEY, { email: v.email });
+      prefCourse = null;
+      setFlash('ok', 'Registration complete. Your student ID is ' + id + '.');
+      go('portal');
+    } catch (err) { showMsg(msg, 'err', err.message); }
+  });
+}
+
+function bindForgot() {
+  $('#fg-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#f-msg');
+    try {
+      const email = $('#f-email').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showMsg(msg, 'err', 'Enter a valid email address.'); return; }
+      const users = getUsers();
+      const u = users[email];
+      let demoHtml = '';
+      if (u) {
+        const code = randomCode();
+        u.reset = { code, exp: Date.now() + RESET_TTL_MS };
+        saveUsers(users);
+        if (DEMO_SHOW_RESET_CODE) {
+          demoHtml = '<div class="msg info">Demo mode: email delivery is not connected, so your code is <strong>' + esc(code) + '</strong>.</div>';
+        }
+      }
+      msg.innerHTML = '<div class="msg info" role="status">If an account exists for this email, a 6-digit reset code has been created. It is valid for 15 minutes.</div>' + demoHtml;
+    } catch (err) { showMsg(msg, 'err', 'Something went wrong. Please try again.'); }
+  });
+}
+
+function bindReset() {
+  $('#rs-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#s-msg');
+    try {
+      const email = $('#s-email').value.trim().toLowerCase();
+      const code = $('#s-code').value.trim();
+      const pw = $('#s-pass').value;
+      const cpw = $('#s-pass2').value;
+      const users = getUsers();
+      const u = users[email];
+      if (!u || !u.reset || u.reset.code !== code) { showMsg(msg, 'err', 'The code is incorrect or has expired.'); return; }
+      if (Date.now() > u.reset.exp) { showMsg(msg, 'err', 'That code has expired. Request a new one.'); return; }
+      const pwProblem = validatePassword(pw);
+      if (pwProblem) { showMsg(msg, 'err', pwProblem); return; }
+      if (pw !== cpw) { showMsg(msg, 'err', 'Passwords do not match.'); return; }
+      u.hash = await hashPassword(email, pw);
+      u.reset = null;
+      if (!saveUsers(users)) throw new Error('Could not save the new password. Try again.');
+      setFlash('ok', 'Password updated. Log in with your new password.');
+      go('login');
+    } catch (err) { showMsg(msg, 'err', err.message); }
+  });
+}
+
+function bindProfile(user) {
+  $('#pf-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const msg = $('#p-msg');
+    const name = $('#p-name').value.trim();
+    const mobile = $('#p-mobile').value.replace(/[\s-]/g, '');
+    if (name.length < 2) { showMsg(msg, 'err', 'Enter your full name.'); return; }
+    if (!/^\+?\d{10,13}$/.test(mobile)) { showMsg(msg, 'err', 'Enter a mobile number with 10 to 13 digits.'); return; }
+    const users = getUsers();
+    if (!users[user.email]) return;
+    users[user.email].name = name;
+    users[user.email].mobile = mobile;
+    if (!saveUsers(users)) { showMsg(msg, 'err', 'Could not save changes in this browser.'); return; }
+    setFlash('ok', 'Profile updated.');
+    render();
+  });
+}
+
+function bindRefer(user) {
+  $('#rf-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const msg = $('#rf-msg');
+    const v = {
+      name: $('#f-name').value.trim(),
+      mobile: $('#f-mobile').value.replace(/[\s-]/g, ''),
+      email: $('#f-email').value.trim(),
+      course: $('#f-course').value,
+      note: $('#f-note').value.trim()
+    };
+    if (v.name.length < 2) { showMsg(msg, 'err', 'Enter your friend\'s full name.'); return; }
+    if (!/^\+?\d{10,13}$/.test(v.mobile)) { showMsg(msg, 'err', 'Enter a mobile number with 10 to 13 digits.'); return; }
+    if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) { showMsg(msg, 'err', 'Enter a valid email address or leave it blank.'); return; }
+    if (!COURSES[v.course]) { showMsg(msg, 'err', 'Choose a course.'); return; }
+
+    const referral = {
+      id: 'REF-' + Date.now().toString(36).toUpperCase(),
+      referrerId: user.studentId,
+      referrerName: user.name,
+      name: v.name,
+      mobile: v.mobile,
+      email: v.email,
+      course: v.course,
+      note: v.note,
+      status: 'New',
+      createdAt: new Date().toISOString()
+    };
+    const list = getReferrals();
+    list.push(referral);
+    if (!saveReferrals(list)) { showMsg(msg, 'err', 'Could not save the referral in this browser.'); return; }
+
+    const lines = [
+      'New referral from Rahini Student Portal',
+      'Referral ID: ' + referral.id,
+      'Referred by: ' + user.name + ' (' + user.studentId + ')',
+      'Referrer mobile: ' + user.mobile,
+      'Friend: ' + referral.name,
+      'Mobile: ' + referral.mobile
+    ];
+    if (referral.email) lines.push('Email: ' + referral.email);
+    lines.push('Course: ' + COURSES[referral.course].code);
+    if (referral.note) lines.push('Note: ' + referral.note);
+    const url = 'https://wa.me/' + ADMIN_WHATSAPP + '?text=' + encodeURIComponent(lines.join('\n'));
+
+    pendingRefer = { id: referral.id, url };
+    render();
+  });
+}
+
+const binders = {
+  'portal-refer': bindRefer,
+  login: bindLogin,
+  register: bindRegister,
+  forgot: bindForgot,
+  reset: bindReset,
+  'portal-profile': bindProfile
+};
+
+/* ---------- Chrome and routing ---------- */
+function renderChrome(user, name) {
+  document.querySelectorAll('.menu a[href]').forEach((a) => {
+    if (a.getAttribute('href') === '#' + name) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  $('#auth-actions').innerHTML = user
+    ? '<a class="btn btn-ghost btn-sm" href="#portal">My portal</a><button class="btn btn-sm" type="button" data-action="logout">Log out</button>'
+    : '<a class="btn btn-ghost btn-sm" href="#login">Student login</a><a class="btn btn-accent btn-sm" href="#register">Apply now</a>';
+}
+
+function closeMenu() {
+  $('#nav-menu').classList.remove('open');
+  $('#burger').setAttribute('aria-expanded', 'false');
+}
+
+function render() {
+  let name = location.hash.slice(1) || 'home';
+  if (name === 'apply-now') name = 'register';
+  if (!views[name]) name = 'home';
+
+  const session = store.get(SESSION_KEY, null);
+  const user = session ? getUsers()[session.email] || null : null;
+
+  if (name.indexOf('portal') === 0 && !user) {
+    setFlash('info', 'Please log in to open your student portal.');
+    name = 'login';
+  }
+  if ((name === 'login' || name === 'register') && user) name = 'portal';
+
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+
+  renderChrome(user, name);
+  app.innerHTML = views[name](user);
+  if (binders[name]) binders[name](user);
+  document.title = (PAGE_TITLES[name] || 'Home') + ' · Rahini Student Portal';
+  window.scrollTo(0, 0);
+  app.focus({ preventScroll: true });
+  closeMenu();
+}
+
+/* ---------- Global events ---------- */
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const logout = t.closest('[data-action="logout"]');
+  if (logout) {
+    store.del(SESSION_KEY);
+    setFlash('info', 'You have been logged out.');
+    go('home');
+    return;
+  }
+  const course = t.closest('[data-course]');
+  if (course) prefCourse = course.getAttribute('data-course');
+  const sub = t.closest('.has-sub > button');
+  if (sub) sub.parentElement.classList.toggle('open');
+  else if (!t.closest('.has-sub')) document.querySelectorAll('.has-sub.open').forEach((x) => x.classList.remove('open'));
+  if (t.closest('#burger')) {
+    const open = $('#nav-menu').classList.toggle('open');
+    $('#burger').setAttribute('aria-expanded', String(open));
+  }
+});
+
+window.addEventListener('hashchange', render);
+$('#yr').textContent = new Date().getFullYear();
+render();
+})();
+</script>
+</body>
+</html>

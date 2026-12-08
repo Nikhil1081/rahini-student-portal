@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Rahini Student Portal",
+    "slug": "rahini-student-portal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "rahini",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": { "backgroundColor": "#0F5C63" },
+    "ios": {
+      "bundleIdentifier": "com.rahiniedu.student",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.rahiniedu.student",
+      "adaptiveIcon": { "backgroundColor": "#0F5C63" }
+    }
+  }
+}

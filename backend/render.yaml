@@ -1,0 +1,38 @@
+# Render Blueprint: one Postgres database and one web API.
+# Deploy: Render dashboard > New > Blueprint > pick this repo.
+databases:
+  - name: rahini-db
+    databaseName: rahini
+    plan: free          # free Postgres expires after 30 days; upgrade before launch
+
+services:
+  - type: web
+    name: rahini-api
+    runtime: node
+    rootDir: backend
+    plan: free          # free web services sleep when idle; upgrade before launch
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rahini-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_DEMO
+        value: "true"               # demo accounts for testing; set to false for launch
+      - key: DEMO_SHOW_RESET_CODE
+        value: "true"               # shows reset codes in the app; set to false once email is connected
+      - key: ADMIN_WHATSAPP
+        value: "919945344559"
+      - key: CORS_ORIGIN
+        value: "*"                  # tighten to the app's origin when a web admin console exists
+      # Set these in the Render dashboard (secret values, not stored in this file):
+      # - RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET   (fee payments)
+      # - WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID   (automatic admin alerts)
