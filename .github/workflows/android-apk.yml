@@ -42,7 +42,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew assembleRelease --no-daemon 2>&1 | tee /tmp/gradle.log || {
-            grep -nE "What went wrong|error:|Error:|FAILED|Could not|Execution failed" /tmp/gradle.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
+            grep -nE "^e: |What went wrong|error:|Error:|FAILED|Could not|Execution failed" /tmp/gradle.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
             grep -n -A12 "What went wrong" /tmp/gradle.log | head -40 | tr '\n' ' ' | sed 's/^/::error::/'; echo
             exit 1; }
 
