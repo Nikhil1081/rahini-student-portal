@@ -18,13 +18,13 @@ jobs:
       EXPO_PUBLIC_API_URL: https://rahini-api.onrender.com/api
       CI: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -39,7 +39,12 @@ jobs:
 
       - name: Build release APK
         working-directory: mobile/android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee /tmp/gradle.log || {
+            grep -nE "What went wrong|error:|Error:|FAILED|Could not|Execution failed" /tmp/gradle.log | head -25 | while IFS= read -r l; do echo "::error::$l"; done
+            grep -n -A12 "What went wrong" /tmp/gradle.log | head -40 | tr '\n' ' ' | sed 's/^/::error::/'; echo
+            exit 1; }
 
       - name: Rename APK
         run: cp mobile/android/app/build/outputs/apk/release/app-release.apk rahini-student-portal.apk
