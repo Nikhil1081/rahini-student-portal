@@ -1,0 +1,62 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_API_URL: https://rahini-api.onrender.com/api
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci || npm install
+
+      - name: Generate native Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp mobile/android/app/build/outputs/apk/release/app-release.apk rahini-student-portal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rahini-student-portal-apk
+          path: rahini-student-portal.apk
+
+      - name: Publish as GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-build-${{ github.run_number }}
+          name: Rahini Student Portal APK (build ${{ github.run_number }})
+          body: |
+            Android test build. Uses the live API at https://rahini-api.onrender.com/api.
+            Demo login: student.demo@rahini.test / Demo@1234
+          files: rahini-student-portal.apk

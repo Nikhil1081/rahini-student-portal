@@ -17,8 +17,10 @@
     "android": {
       "package": "com.rahiniedu.student",
       "adaptiveIcon": {
-        "backgroundColor": "#0F5C63"
-      }
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "versionCode": 1
     },
     "plugins": [
       "expo-asset"
