@@ -12,7 +12,7 @@ export const pool = new pg.Pool({
   ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
   max: config.dbPoolMax,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: 15000, // a sleeping free database can take several seconds to answer
   statement_timeout: 10000, // no request can hold a connection on one query for long
   query_timeout: 12000
 });
@@ -57,8 +57,24 @@ export async function withContext(ctx, userId, fn) {
 export const query = (text, params) => withContext('public', null, (q) => q(text, params));
 export const system = (fn) => withContext('system', null, fn);
 
+/** Waits for the database at start-up: 6 attempts, 2 s to 32 s apart. */
+export async function waitForDatabase() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await pool.query('select 1');
+      return;
+    } catch (err) {
+      if (attempt >= 6) throw err;
+      const wait = 2000 * 2 ** (attempt - 1);
+      console.warn('Database not reachable yet (%s). Retrying in %d s.', err.message, wait / 1000);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
 /** Applies migrations/NNN_*.sql in order, once each, under an advisory lock. */
 export async function migrate() {
+  await waitForDatabase();
   const client = await pool.connect();
   try {
     await client.query('select pg_advisory_lock(727001)'); // one instance migrates at a time
