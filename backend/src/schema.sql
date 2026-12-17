@@ -66,3 +66,50 @@ insert into courses (id, code, name, fee_inr) values
   ('dmit', 'DMIT', 'Diploma in Medical Imaging Technology', 0),
   ('ddt',  'DDT',  'Diploma in Dialysis Technology', 0)
 on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Referral linking: when a referred friend registers, both tables are updated.
+-- ---------------------------------------------------------------------------
+alter table users add column if not exists referred_by uuid references users (id) on delete set null;
+alter table users add column if not exists token_version integer not null default 0;
+alter table referrals add column if not exists registered_user_id uuid references users (id) on delete set null;
+alter table referrals add column if not exists registered_at timestamptz;
+alter table referrals drop constraint if exists referrals_status_check;
+alter table referrals add constraint referrals_status_check
+  check (status in ('new', 'contacted', 'registered', 'enrolled', 'closed'));
+create index if not exists referrals_friend_mobile_idx on referrals (friend_mobile);
+create index if not exists referrals_friend_email_idx on referrals (lower(friend_email));
+create index if not exists users_referred_by_idx on users (referred_by);
+
+-- ---------------------------------------------------------------------------
+-- Row-level security. Every API request runs in a transaction that sets
+-- app.ctx ('student', 'admin', 'auth' or 'system') and app.user_id.
+-- With no context set, these tables return nothing (fail closed).
+-- A student context can only ever see its own row, its own referrals and
+-- its own payments, even if an API query forgets a WHERE clause.
+-- ---------------------------------------------------------------------------
+create or replace function app_ctx() returns text
+  language sql stable as $$ select coalesce(current_setting('app.ctx', true), '') $$;
+create or replace function app_uid() returns uuid
+  language sql stable as $$ select nullif(current_setting('app.user_id', true), '')::uuid $$;
+
+alter table users enable row level security;
+alter table users force row level security;
+drop policy if exists users_access on users;
+create policy users_access on users
+  using (app_ctx() in ('admin', 'system', 'auth') or (app_ctx() = 'student' and id = app_uid()))
+  with check (app_ctx() in ('admin', 'system', 'auth') or (app_ctx() = 'student' and id = app_uid()));
+
+alter table referrals enable row level security;
+alter table referrals force row level security;
+drop policy if exists referrals_access on referrals;
+create policy referrals_access on referrals
+  using (app_ctx() in ('admin', 'system') or (app_ctx() = 'student' and referrer_id = app_uid()))
+  with check (app_ctx() in ('admin', 'system') or (app_ctx() = 'student' and referrer_id = app_uid()));
+
+alter table payments enable row level security;
+alter table payments force row level security;
+drop policy if exists payments_access on payments;
+create policy payments_access on payments
+  using (app_ctx() in ('admin', 'system') or (app_ctx() = 'student' and student_id = app_uid()))
+  with check (app_ctx() in ('admin', 'system') or (app_ctx() = 'student' and student_id = app_uid()));

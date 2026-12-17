@@ -1,12 +1,12 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Alert, Linking, Platform, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
-import { isStaff, useAuth } from '../auth';
+import { useAuth } from '../auth';
 import { Button, Card, Choice, Field, Msg, Pill, Row, Screen, Title, colors } from '../ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STATUS_LABEL = { new: 'New', contacted: 'Contacted', enrolled: 'Enrolled', closed: 'Closed' };
+const STATUS_LABEL = { new: 'New', contacted: 'Contacted', registered: 'Registered', enrolled: 'Enrolled', closed: 'Closed' };
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 /* ---------- Home ---------- */
@@ -38,20 +38,23 @@ export function HomeScreen({ navigation }) {
       <Title eyebrow="Welcome">Hello, {user.fullName.split(' ')[0]}</Title>
       <Msg type="err">{err}</Msg>
       <Card>
-        <Row label="Student ID" value={user.studentId || 'Staff account'} />
+        <Row label={user.isAdmin ? 'Account' : 'Student ID'} value={user.isAdmin ? 'Administrator' : user.studentId} />
         <Row label="Email" value={user.email} />
         <Row label="Status" value="Registered" />
       </Card>
-      <Card>
-        <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Refer a friend</Text>
-        <Text style={{ color: colors.muted, marginBottom: 12 }}>Know someone who would like a healthcare diploma? Send us their details.</Text>
-        <Button title="Refer a friend" variant="accent" onPress={() => navigation.navigate('Refer')} />
-      </Card>
+      {user.isAdmin ? null : (
+        <Card>
+          <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Refer a friend</Text>
+          <Text style={{ color: colors.muted, marginBottom: 8 }}>Know someone who would like a healthcare diploma? Send us their details.</Text>
+          <Text style={{ color: colors.muted, marginBottom: 12 }}>Your referral code is {user.studentId}. Friends can enter it when they register.</Text>
+          <Button title="Refer a friend" variant="accent" onPress={() => navigation.navigate('Refer')} />
+        </Card>
+      )}
       <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>Notices</Text>
       {notices.length === 0 ? <Text style={{ color: colors.muted }}>No notices yet.</Text> : null}
       {notices.map((n) => (
         <Card key={n.id}>
-          <Pill tone={n.audience === 'all' ? 'soft' : 'muted'}>{n.audience === 'all' ? 'For everyone' : n.audience === 'students' ? 'Students' : 'Staff'}</Pill>
+          <Pill tone={n.audience === 'all' ? 'soft' : 'muted'}>{n.audience === 'all' ? 'For everyone' : n.audience === 'students' ? 'Students' : 'Admin only'}</Pill>
           <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 16, marginBottom: 4 }}>{n.title}</Text>
           <Text style={{ color: colors.text, lineHeight: 22 }}>{n.body}</Text>
         </Card>
@@ -122,7 +125,7 @@ export function ReferScreen() {
         <Card key={r.id}>
           <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{r.friendName}</Text>
           <Text style={{ color: colors.muted, marginTop: 2 }}>{r.courseCode} · {new Date(r.createdAt).toLocaleDateString('en-IN')}</Text>
-          <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Pill>{STATUS_LABEL[r.status] || r.status}</Pill></View>
+          <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Pill tone={r.registered ? 'good' : 'soft'}>{STATUS_LABEL[r.status] || r.status}</Pill></View>
         </Card>
       ))}
     </Screen>
@@ -257,97 +260,3 @@ export function ProfileScreen() {
     </Screen>
   );
 }
-
-/* ---------- Staff (admissions and admin) ---------- */
-export function StaffScreen() {
-  const { user } = useAuth();
-  const [stats, setStats] = useState(null);
-  const [leads, setLeads] = useState([]);
-  const [notice, setNotice] = useState({ title: '', body: '', audience: 'all' });
-  const [err, setErr] = useState('');
-  const [ok, setOk] = useState('');
-
-  const load = useCallback(async () => {
-    setErr('');
-    try {
-      const [s, r] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/referrals?scope=all')]);
-      setStats(s);
-      setLeads(r);
-    } catch (e) {
-      setErr(e.message);
-    }
-  }, []);
-
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  async function setStatus(id, status) {
-    try {
-      await api('PATCH', `/referrals/${id}`, { status });
-      await load();
-    } catch (e) {
-      setErr(e.message);
-    }
-  }
-
-  async function publish() {
-    setErr('');
-    setOk('');
-    try {
-      await api('POST', '/notices', notice);
-      setNotice({ title: '', body: '', audience: 'all' });
-      setOk('Notice published.');
-    } catch (e) {
-      setErr(e.message);
-    }
-  }
-
-  return (
-    <Screen>
-      <Title eyebrow={user.role === 'admin' ? 'Admin' : 'Admissions'}>Staff console</Title>
-      <Msg type="err">{err}</Msg>
-      <Msg type="ok">{ok}</Msg>
-      {stats ? (
-        <Card>
-          <Row label="Students" value={String(stats.students)} />
-          <Row label="Referrals: new" value={String(stats.referralsByStatus.new)} />
-          <Row label="Referrals: contacted" value={String(stats.referralsByStatus.contacted)} />
-          <Row label="Referrals: enrolled" value={String(stats.referralsByStatus.enrolled)} />
-          <Row label="Fees collected" value={inr(stats.feesCollectedInr)} />
-        </Card>
-      ) : null}
-
-      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>Referral leads</Text>
-      {leads.length === 0 ? <Text style={{ color: colors.muted }}>No referrals yet.</Text> : null}
-      {leads.map((r) => (
-        <Card key={r.id}>
-          <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{r.friendName} · {r.courseCode}</Text>
-          <Text style={{ color: colors.muted, marginTop: 2 }}>{r.friendMobile}</Text>
-          <Text style={{ color: colors.muted, marginTop: 2 }}>Referred by {r.referrerName} ({r.referrerStudentId || 'staff'})</Text>
-          {r.note ? <Text style={{ color: colors.text, marginTop: 6 }}>{r.note}</Text> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-            {Object.keys(STATUS_LABEL).map((s) => (
-              <Pressable key={s} onPress={() => setStatus(r.id, s)} accessibilityRole="button" style={{ borderWidth: 1, borderColor: colors.brand, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: r.status === s ? colors.brand : '#FFF' }}>
-                <Text style={{ color: r.status === s ? '#FFF' : colors.brand, fontWeight: '600' }}>{STATUS_LABEL[s]}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Card>
-      ))}
-
-      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>Publish a notice</Text>
-      <Card>
-        <Field label="Title" value={notice.title} onChangeText={(v) => setNotice((n) => ({ ...n, title: v }))} />
-        <Field label="Message" value={notice.body} onChangeText={(v) => setNotice((n) => ({ ...n, body: v }))} multiline />
-        <Text style={{ color: colors.text, fontWeight: '600', marginBottom: 8 }}>Audience</Text>
-        <Choice
-          options={[{ value: 'all', label: 'Everyone' }, { value: 'students', label: 'Students' }, { value: 'staff', label: 'Staff' }]}
-          value={notice.audience}
-          onChange={(v) => setNotice((n) => ({ ...n, audience: v }))}
-        />
-        <Button title="Publish" variant="accent" onPress={publish} disabled={!notice.title || !notice.body} />
-      </Card>
-    </Screen>
-  );
-}
-
-export { isStaff };

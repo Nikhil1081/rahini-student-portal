@@ -11,6 +11,15 @@ export function createApp() {
   app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true }));
   app.use(express.json({ limit: '32kb' }));
 
+  // API responses can hold personal data: browsers and proxies must never cache them.
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Vary', 'Authorization');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+
   // Tighter limit on login, sign-up and password reset to slow guessing.
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,

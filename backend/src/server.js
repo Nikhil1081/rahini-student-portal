@@ -1,6 +1,7 @@
 import { migrate } from './db.js';
 import { createApp } from './app.js';
 import { seedDemo } from './seed.js';
+import { bootstrapAdmin } from './admin.js';
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET is required. Set it in the environment.');
@@ -12,6 +13,7 @@ if (!process.env.DATABASE_URL) {
 }
 
 await migrate();
+await bootstrapAdmin();
 if (process.env.SEED_DEMO === 'true') await seedDemo();
 
 const port = Number(process.env.PORT) || 4000;

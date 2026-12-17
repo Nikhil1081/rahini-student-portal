@@ -47,7 +47,7 @@ export function LoginScreen({ navigation }) {
 export function RegisterScreen({ navigation }) {
   const { signIn } = useAuth();
   const [courses, setCourses] = useState([]);
-  const [form, setForm] = useState({ fullName: '', email: '', mobile: '', courseId: '', password: '', confirm: '' });
+  const [form, setForm] = useState({ fullName: '', email: '', mobile: '', courseId: '', password: '', confirm: '', referralCode: '' });
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -71,7 +71,8 @@ export function RegisterScreen({ navigation }) {
         email: form.email,
         mobile: form.mobile,
         courseId: form.courseId,
-        password: form.password
+        password: form.password,
+        referralCode: form.referralCode.trim()
       });
       await signIn(data.token, data.user);
     } catch (e) {
@@ -95,6 +96,7 @@ export function RegisterScreen({ navigation }) {
           value={form.courseId}
           onChange={set('courseId')}
         />
+        <Field label="Referral code (optional)" value={form.referralCode} onChangeText={set('referralCode')} autoCapitalize="characters" hint="The student ID of the friend who referred you, for example RPMC-2026-0001." />
         <Field label="Password" value={form.password} onChangeText={set('password')} secureTextEntry hint="At least 8 characters, with a letter and a number." />
         <Field label="Confirm password" value={form.confirm} onChangeText={set('confirm')} secureTextEntry />
         <Pressable onPress={() => setAgree(!agree)} accessibilityRole="checkbox" style={{ flexDirection: 'row', gap: 10, marginBottom: 16, alignItems: 'center' }}>

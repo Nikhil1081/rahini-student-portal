@@ -1,7 +1,7 @@
 # Rahini Student API
 
 Backend for the Rahini Student Portal: student sign-up and login, password reset, profile, courses,
-notices, referral leads (with WhatsApp handoff to admissions), staff status updates, and fee payments
+notices, referral leads (with WhatsApp handoff to admissions), administrator-only student and referral records, and fee payments
 through Razorpay.
 
 Stack: Node.js 20+, Express, Postgres 13+, JWT sessions, bcrypt password hashing.
@@ -24,17 +24,36 @@ Run the end-to-end checks against a running server:
 API_URL=http://localhost:4000/api npm test
 ```
 
-## Demo accounts (SEED_DEMO=true)
+## Demo account (SEED_DEMO=true)
 
-Password for all: `Demo@1234`
-
-| Email | Role |
-|---|---|
-| student.demo@rahini.test | Student (DMLT) |
-| admissions.demo@rahini.test | Admissions staff |
-| admin.demo@rahini.test | Admin |
+`student.demo@rahini.test` / `Demo@1234` (student, DMLT). There are no demo staff or admin accounts.
 
 Turn off `SEED_DEMO` and `DEMO_SHOW_RESET_CODE` before launch.
+
+## Administrator access
+
+Only one account can see the student and referral tables, contact details, analytics and exports:
+`ADMIN_EMAIL` (default `nikhilofficial1324@gmail.com`). It is created or updated at startup from
+`ADMIN_PASSWORD`, which lives only in the server environment.
+
+- Nobody can register that email, and the app's forgot/reset flow never works for it. To change the
+  admin password, change `ADMIN_PASSWORD` and redeploy (this also signs the admin out everywhere).
+- At startup every other account with a staff or admin role is turned back into a student.
+- Every request is checked against the database: role `admin` **and** the admin email. Tokens carry no role.
+- Admin endpoints: `GET /api/admin/students`, `GET /api/admin/referrals`, `PATCH /api/admin/referrals/:id`,
+  `GET /api/admin/stats`, `GET /api/admin/export/students.csv`, `GET /api/admin/export/referrals.csv`,
+  and `POST /api/notices`. Students get `403`, anonymous callers `401`.
+- Students only ever receive their own profile, payments and referrals (friend name, course, status;
+  no contact details).
+- Database: row-level security on `users`, `referrals` and `payments`. Each request runs in a
+  transaction tagged with the caller's context, so a student context can only read or write its own
+  rows even if a query is wrong. If the database login is a superuser, requests switch to the
+  restricted role `rahini_rls` so the policies still apply.
+- When a referred friend registers (matching mobile or email, or the referrer's student ID as a
+  referral code), the referral is marked `registered` and linked to the new student, and the new
+  student records who referred them. The admin screen refreshes every 15 seconds.
+
+Test it: `node test/privacy.mjs` (67 checks; see the header of the file for the variables it needs).
 
 ## Environment variables
 
@@ -42,6 +61,8 @@ Turn off `SEED_DEMO` and `DEMO_SHOW_RESET_CODE` before launch.
 |---|---|---|
 | `DATABASE_URL` | yes | Postgres connection string |
 | `JWT_SECRET` | yes | Signs session tokens. Keep it secret. |
+| `ADMIN_EMAIL` | no | The only administrator (default `nikhilofficial1324@gmail.com`) |
+| `ADMIN_PASSWORD` | yes, for admin access | Administrator password, at least 12 characters |
 | `DATABASE_SSL` | Render | `true` for Render's external connections |
 | `PORT` | no | Defaults to 4000 (Render sets this) |
 | `ADMIN_WHATSAPP` | no | Admissions number for referral alerts, digits with country code |

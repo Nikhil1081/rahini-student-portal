@@ -77,22 +77,29 @@ const myRefs = await call('GET', '/referrals', { token: studentToken });
 check('student sees own referrals', myRefs.status === 200 && myRefs.data.some((r) => r.id === ref.data.referral.id));
 
 // 7. Staff permissions
-const staffLogin = await call('POST', '/auth/login', { body: { email: 'admissions.demo@rahini.test', password: 'Demo@1234' } });
-const staffToken = staffLogin.data.token;
+// 7. Administrator permissions (needs ADMIN_PASSWORD; the full matrix is in test/privacy.mjs)
+const adminEmail = process.env.ADMIN_EMAIL || 'nikhilofficial1324@gmail.com';
+const retired = await call('POST', '/auth/login', { body: { email: 'admissions.demo@rahini.test', password: 'Demo@1234' } });
+check('old demo staff account no longer exists', retired.status === 401);
 const studentStats = await call('GET', '/admin/stats', { token: studentToken });
-check('students cannot open staff stats', studentStats.status === 403);
-const allRefs = await call('GET', '/referrals?scope=all', { token: staffToken });
-check('staff sees all referrals', allRefs.status === 200 && allRefs.data.some((r) => r.id === ref.data.referral.id));
-const updated = await call('PATCH', `/referrals/${ref.data.referral.id}`, { token: staffToken, body: { status: 'contacted' } });
-check('staff can update referral status', updated.status === 200 && updated.data.status === 'contacted');
-const studentPatch = await call('PATCH', `/referrals/${ref.data.referral.id}`, { token: studentToken, body: { status: 'enrolled' } });
+check('students cannot open admin stats', studentStats.status === 403);
+const studentPatch = await call('PATCH', `/admin/referrals/${ref.data.referral.id}`, { token: studentToken, body: { status: 'enrolled' } });
 check('students cannot change referral status', studentPatch.status === 403);
-const notice = await call('POST', '/notices', { token: staffToken, body: { title: 'Orientation', body: 'Orientation is on Monday at 10am.', audience: 'students' } });
-check('staff can publish a notice', notice.status === 201);
-const studentNotices = await call('GET', '/notices', { token: studentToken });
-check('students see the notice', studentNotices.status === 200 && studentNotices.data.some((n) => n.title === 'Orientation'));
-const stats = await call('GET', '/admin/stats', { token: staffToken });
-check('staff stats load', stats.status === 200 && typeof stats.data.students === 'number');
+if (process.env.ADMIN_PASSWORD) {
+  const adminLogin = await call('POST', '/auth/login', { body: { email: adminEmail, password: process.env.ADMIN_PASSWORD } });
+  const adminToken = adminLogin.data.token;
+  check('administrator can log in', adminLogin.status === 200 && adminLogin.data.user.isAdmin);
+  const allRefs = await call('GET', '/admin/referrals', { token: adminToken });
+  check('admin sees all referrals', allRefs.status === 200 && allRefs.data.some((r) => r.id === ref.data.referral.id));
+  const updated = await call('PATCH', `/admin/referrals/${ref.data.referral.id}`, { token: adminToken, body: { status: 'contacted' } });
+  check('admin can update referral status', updated.status === 200 && updated.data.status === 'contacted');
+  const notice = await call('POST', '/notices', { token: adminToken, body: { title: 'Orientation', body: 'Orientation is on Monday at 10am.', audience: 'students' } });
+  check('admin can publish a notice', notice.status === 201);
+  const studentNotices = await call('GET', '/notices', { token: studentToken });
+  check('students see the notice', studentNotices.status === 200 && studentNotices.data.some((n) => n.title === 'Orientation'));
+  const stats = await call('GET', '/admin/stats', { token: adminToken });
+  check('admin stats load', stats.status === 200 && typeof stats.data.students === 'number');
+}
 
 // 8. Password reset (demo returns the code)
 const forgot = await call('POST', '/auth/forgot', { body: { email: newEmail } });

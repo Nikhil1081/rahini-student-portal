@@ -47,4 +47,5 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-export const isStaff = (user) => user && (user.role === 'admissions' || user.role === 'admin');
+// Only decides which screens to show. The server checks every admin request itself.
+export const isAdmin = (user) => Boolean(user && user.isAdmin === true);

@@ -5,9 +5,10 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthProvider, isStaff, useAuth } from './src/auth';
+import { AuthProvider, isAdmin, useAuth } from './src/auth';
 import { LoginScreen, RegisterScreen, ForgotScreen, ResetScreen } from './src/screens/auth';
-import { HomeScreen, ReferScreen, CoursesScreen, FeesScreen, ProfileScreen, StaffScreen } from './src/screens/main';
+import { HomeScreen, ReferScreen, CoursesScreen, FeesScreen, ProfileScreen } from './src/screens/main';
+import { AdminScreen } from './src/screens/admin';
 import { colors } from './src/ui';
 
 const AuthStack = createNativeStackNavigator();
@@ -26,7 +27,7 @@ function AuthFlow() {
   );
 }
 
-function MainTabs({ staff }) {
+function MainTabs({ admin }) {
   return (
     <Tabs.Navigator
       screenOptions={{
@@ -36,12 +37,12 @@ function MainTabs({ staff }) {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line }
       }}
     >
+      {admin ? <Tabs.Screen name="Admin" component={AdminScreen} options={{ title: 'Admin' }} /> : null}
       <Tabs.Screen name="Home" component={HomeScreen} />
-      <Tabs.Screen name="Refer" component={ReferScreen} options={{ title: 'Refer a friend' }} />
+      {admin ? null : <Tabs.Screen name="Refer" component={ReferScreen} options={{ title: 'Refer a friend' }} />}
       <Tabs.Screen name="Courses" component={CoursesScreen} />
-      <Tabs.Screen name="Fees" component={FeesScreen} />
+      {admin ? null : <Tabs.Screen name="Fees" component={FeesScreen} />}
       <Tabs.Screen name="Profile" component={ProfileScreen} />
-      {staff ? <Tabs.Screen name="Staff" component={StaffScreen} options={{ title: 'Staff console' }} /> : null}
     </Tabs.Navigator>
   );
 }
@@ -57,7 +58,7 @@ function Root() {
   }
   return (
     <NavigationContainer>
-      {user ? <MainTabs staff={isStaff(user)} /> : <AuthFlow />}
+      {user ? <MainTabs admin={isAdmin(user)} /> : <AuthFlow />}
     </NavigationContainer>
   );
 }

@@ -69,3 +69,20 @@ export async function api(method, path, body) {
   }
   return data;
 }
+
+// Text download (CSV exports). Uses the same login token; the server decides access.
+export async function apiText(path) {
+  let res;
+  try {
+    res = await fetch(API_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new Error('Cannot reach the server. Check your connection and try again.');
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = 'Something went wrong. Please try again.';
+    try { msg = JSON.parse(text).error || msg; } catch { /* not JSON */ }
+    throw new Error(msg);
+  }
+  return text;
+}
