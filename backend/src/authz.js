@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { system } from './db.js';
 import { isAdminRow } from './sessions.js';
 import { UUID_RE } from './http.js';
+import { pauseState, pausedBody } from './pause.js';
 
 const userCache = new Map(); // id -> { v, exp }
 const CACHE_MS = 15000;
@@ -42,6 +43,8 @@ export function requireAuth(req, res, next) {
       if (!u || u.token_version !== payload.tv) return res.status(401).json({ error: 'Please log in again.', code: 'session_revoked' });
       if (u.status !== 'active') return res.status(403).json({ error: 'This account is suspended. Contact the college office.', code: 'suspended' });
       const isAdmin = isAdminRow(u);
+      return (isAdmin ? Promise.resolve({ paused: false }) : pauseState()).then((ps) => {
+      if (ps.paused) return res.status(503).json(pausedBody(ps));
       req.user = {
         sub: u.id,
         isAdmin,
@@ -50,6 +53,7 @@ export function requireAuth(req, res, next) {
         mfaSetupRequired: isAdmin && config.adminRequireMfa && !u.mfa_enabled_at
       };
       next();
+      });
     })
     .catch(next);
 }

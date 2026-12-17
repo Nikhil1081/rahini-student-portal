@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rahini Student Portal",
     "slug": "rahini-student-portal",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "scheme": "rahini",
     "userInterfaceStyle": "light",
@@ -20,7 +20,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-asset"

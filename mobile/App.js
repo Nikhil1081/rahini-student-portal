@@ -8,7 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, isAdmin, useAuth } from './src/auth';
 import { LoginScreen, MfaScreen, RegisterScreen, ForgotScreen } from './src/screens/auth';
 import { HomeScreen, ReferScreen, CoursesScreen, FeesScreen, ProfileScreen } from './src/screens/main';
-import { colors } from './src/ui';
+import { colors, Button, Card, Screen, Title } from './src/ui';
+import { Text } from 'react-native';
 
 const AuthStack = createNativeStackNavigator();
 const AdminStack = createNativeStackNavigator();
@@ -76,8 +77,23 @@ function MainTabs({ admin }) {
   );
 }
 
+// Shown to students while the college has paused the service. No data is lost;
+// everything returns as soon as the service is resumed.
+function PausedScreen() {
+  const { paused, refresh, signOut } = useAuth();
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <Screen>
+      <Title eyebrow="Rahini Paramedical College">Service paused</Title>
+      <Card><Text style={{ color: colors.text, fontSize: 16, lineHeight: 24 }}>{paused}</Text></Card>
+      <Button title="Try again" loading={busy} onPress={async () => { setBusy(true); try { await refresh(); } catch { /* still paused */ } finally { setBusy(false); } }} />
+      <Button title="Log out" variant="ghost" style={{ marginTop: 10 }} onPress={signOut} />
+    </Screen>
+  );
+}
+
 function Root() {
-  const { user, ready } = useAuth();
+  const { user, ready, paused } = useAuth();
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
@@ -85,6 +101,7 @@ function Root() {
       </View>
     );
   }
+  if (user && paused && !isAdmin(user)) return <PausedScreen />;
   return (
     <NavigationContainer linking={linking}>
       {user ? <MainTabs admin={isAdmin(user)} /> : <AuthFlow />}

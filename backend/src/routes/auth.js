@@ -13,6 +13,7 @@ import { invalidateUser, requireAuth } from '../authz.js';
 import { idempotent, limit, priority } from '../limits.js';
 import { EMAIL_RE, MOBILE_RE, bad, meta, str, wrap } from '../http.js';
 import { publicUser } from '../users.js';
+import { blockWhenPaused, pauseState, pausedBody } from '../pause.js';
 
 export const auth = Router();
 
@@ -43,7 +44,7 @@ export const verifyUrl = (token) => `${config.apiPublicUrl}/verify-email?token=$
 export const resetUrl = (token) => `${config.apiPublicUrl}/reset-password?token=${token}`;
 
 /* ---------- Registration ---------- */
-auth.post('/register', critical, limit({ name: 'register', windowMs: 10 * 60000, max: 300 }), idempotent('register'), wrap(async (req, res) => {
+auth.post('/register', blockWhenPaused, critical, limit({ name: 'register', windowMs: 10 * 60000, max: 300 }), idempotent('register'), wrap(async (req, res) => {
   const fullName = str(req.body?.fullName, 120);
   const email = normEmail(req.body?.email);
   const mobile = normMobile(req.body?.mobile);
@@ -182,6 +183,10 @@ auth.post('/login', critical, limit({ name: 'login-ip', windowMs: 60000, max: 30
   }
 
   if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended. Contact the college office.', code: 'suspended' });
+  if (!isAdminRow(user)) {
+    const ps = await pauseState();
+    if (ps.paused) return res.status(503).json(pausedBody(ps));
+  }
 
   const out = await withContext('auth', null, async (q) => {
     await q('delete from login_throttle where email_bidx = $1', [eBidx]);
@@ -254,7 +259,7 @@ auth.post('/logout', wrap(async (req, res) => {
 }));
 
 /* ---------- Password recovery (email link) ---------- */
-auth.post('/forgot', critical, limit({ name: 'forgot-ip', windowMs: 10 * 60000, max: 100 }), wrap(async (req, res) => {
+auth.post('/forgot', blockWhenPaused, critical, limit({ name: 'forgot-ip', windowMs: 10 * 60000, max: 100 }), wrap(async (req, res) => {
   const email = normEmail(req.body?.email);
   if (EMAIL_RE.test(email)) {
     await withContext('auth', null, async (q) => {
@@ -295,7 +300,7 @@ export async function resetWithToken(token, password, m) {
   });
 }
 
-auth.post('/reset-password', critical, limit({ name: 'reset-ip', windowMs: 10 * 60000, max: 30 }), wrap(async (req, res) => {
+auth.post('/reset-password', blockWhenPaused, critical, limit({ name: 'reset-ip', windowMs: 10 * 60000, max: 30 }), wrap(async (req, res) => {
   const err = await resetWithToken(String(req.body?.token || ''), req.body?.password, meta(req));
   if (err) return bad(res, err);
   res.json({ message: 'Password updated. You have been signed out everywhere; log in with your new password.' });

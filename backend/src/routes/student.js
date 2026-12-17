@@ -11,6 +11,7 @@ import { invalidateUser, requireAdmin, requireAuth, requireStudent } from '../au
 import { idempotent, limit, priority } from '../limits.js';
 import { EMAIL_RE, MOBILE_RE, bad, meta, str, wrap } from '../http.js';
 import { publicUser } from '../users.js';
+import { blockWhenPaused } from '../pause.js';
 
 export const student = Router();
 const asCaller = (req, fn) => withContext(req.user.ctx, req.user.sub, fn);
@@ -24,7 +25,7 @@ student.get('/courses', wrap(async (req, res) => {
 }));
 
 // Lets the sign-up form confirm a code before submitting. Says only valid or not.
-student.get('/referral-codes/:code', limit({ name: 'code-check', windowMs: 60000, max: 30 }), wrap(async (req, res) => {
+student.get('/referral-codes/:code', blockWhenPaused, limit({ name: 'code-check', windowMs: 60000, max: 30 }), wrap(async (req, res) => {
   const code = str(req.params.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const { rows } = await withContext('auth', null, (q) => q(
     "select 1 from users where referral_code = $1 and role = 'student' and status = 'active'", [code]));

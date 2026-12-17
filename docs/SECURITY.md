@@ -38,6 +38,15 @@ and a real SMTP server), unless marked otherwise.
 - Every admin action is in the audit log (Admin > Security).
 - Break-glass: `ADMIN_PASSWORD_FORCE_RESET=true` or `ADMIN_MFA_RESET=true` for one restart, both audit-logged. No hidden accounts or back doors exist.
 
+## Service pause (contract control)
+
+Admin > Settings > **Pause service for students** blocks every student action
+(login, registration, password recovery, referral links, the app) and shows the
+administrator's message. The administrator keeps full access, including exports,
+and no data is changed or deleted. Pausing and resuming are recorded in the audit
+log. `SERVICE_PAUSED=true` in the server environment does the same without
+logging in. State this switch in the service agreement with the college.
+
 ## Handover
 
 To hand the platform to a new owner: transfer the GitHub repository and the

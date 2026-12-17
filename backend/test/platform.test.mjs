@@ -494,6 +494,32 @@ test('suspension: a suspended student is signed out and cannot log in', async ()
   assert.equal((await call('POST', '/api/auth/refresh', { body: { refreshToken: r.data.refreshToken } })).status, 401);
 });
 
+test('pause switch: students are blocked everywhere, the administrator keeps access, nothing is deleted', async () => {
+  const before = (await sys("select count(*)::int as n from users")).rows[0].n;
+  assert.equal((await asStudent('PATCH', '/api/admin/settings', { token: S.A.access, body: { service_paused: true } })).status, 403, 'students cannot pause');
+  const on = await call('PATCH', '/api/admin/settings', { token: S.admin, body: { service_paused: true, service_paused_message: 'Paused for renewal. Contact the office.' } });
+  assert.equal(on.status, 200);
+  const me = await call('GET', '/api/me', { token: S.A.access });
+  assert.equal(me.status, 503);
+  assert.equal(me.data.code, 'service_paused');
+  assert.equal(me.data.error, 'Paused for renewal. Contact the office.');
+  assert.equal((await call('POST', '/api/auth/login', { body: { email: S.A.email, password: S.A.password } })).status, 503);
+  assert.equal((await call('POST', '/api/auth/register', { body: person('Paused') })).status, 503);
+  assert.equal((await call('POST', '/api/auth/forgot', { body: { email: S.A.email } })).status, 503);
+  assert.equal((await call('GET', `/r/${S.A.code}`)).status, 503);
+  // The administrator still works, including logging in again.
+  assert.equal((await call('GET', '/api/admin/students?pageSize=5', { token: S.admin })).status, 200);
+  assert.equal((await call('GET', '/api/me', { token: S.admin })).status, 200);
+  const l = await call('POST', '/api/auth/login', { body: { email: ADMIN_EMAIL, password: ADMIN_PW } });
+  assert.ok(l.status === 200 && l.data.mfaRequired);
+  const off = await call('PATCH', '/api/admin/settings', { token: S.admin, body: { service_paused: false } });
+  assert.equal(off.status, 200);
+  assert.equal((await call('GET', '/api/me', { token: S.A.access })).status, 200, 'resumed at once');
+  assert.equal((await sys("select count(*)::int as n from users")).rows[0].n, before, 'no data removed');
+  const audit = await call('GET', '/api/admin/audit?action=service_paused', { token: S.admin });
+  assert.equal(audit.data.total, 1);
+});
+
 test('monitoring: finished minutes are stored and feed the 30-day totals', async () => {
   const { flushMetrics } = await import('../src/monitor.js');
   const realNow = Date.now;

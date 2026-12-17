@@ -14,6 +14,7 @@ const TIMEOUT_MS = 20000;
 let accessToken = null;
 let refreshToken = null;
 let onSessionEnded = () => {};
+let onPaused = () => {};
 const memory = {};
 
 const store = {
@@ -50,6 +51,7 @@ export const session = {
     return rt;
   },
   onEnded(fn) { onSessionEnded = fn; },
+  onPaused(fn) { onPaused = fn; },
   get hasRefresh() { return Boolean(refreshToken); }
 };
 
@@ -140,6 +142,7 @@ export async function api(method, path, body, opts = {}) {
     await session.clear();
     onSessionEnded();
   }
+  if (res.status === 503 && data && data.code === 'service_paused') onPaused(data.error);
   if (!res.ok) {
     const retryAfter = Number(res.headers.get('retry-after')) || undefined;
     throw new ApiError((data && data.error) || 'Something went wrong. Please try again.', res.status, data && data.code, { retryAfter, data });

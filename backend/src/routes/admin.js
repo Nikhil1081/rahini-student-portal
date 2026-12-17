@@ -20,6 +20,7 @@ import { issueEmailToken, resetUrl, verifyUrl } from './auth.js';
 import { toCsv, toPdf, toXlsx } from '../exporters.js';
 import { API_SCOPES, generateApiKey } from '../apiKeys.js';
 import { newSecret, otpauthUri, verifyCode } from '../totp.js';
+import { clearPauseCache, pauseState } from '../pause.js';
 
 export const admin = Router();
 admin.use(requireAuth, requireAdmin, limit({ name: 'admin', windowMs: 60000, max: 600, by: 'user' }));
@@ -491,16 +492,21 @@ admin.post('/email/test', limit({ name: 'email-test', windowMs: 10 * 60000, max:
 
 /* ---------- Settings ---------- */
 const SETTINGS = {
+  service_paused: 'boolean',
+  service_paused_message: 'string',
   referral_program_enabled: 'boolean',
   require_verified_email_for_approval: 'boolean',
   notify_admin_on_registration: 'boolean'
 };
 admin.get('/settings', wrap(async (req, res) => {
   const { rows } = await asAdmin(req, (q) => q('select key, value, updated_at from app_settings where key = any($1)', [Object.keys(SETTINGS)]));
-  res.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
+  const ps = await pauseState();
+  res.json({ service_paused: false, service_paused_message: ps.message, ...Object.fromEntries(rows.map((r) => [r.key, r.value])),
+    service_paused_by_environment: ps.source === 'environment' });
 }));
 admin.patch('/settings', wrap(async (req, res) => {
-  const changes = Object.entries(req.body || {}).filter(([k, v]) => SETTINGS[k] && typeof v === SETTINGS[k]);
+  const changes = Object.entries(req.body || {}).filter(([k, v]) => SETTINGS[k] && typeof v === SETTINGS[k])
+    .map(([k, v]) => [k, typeof v === 'string' ? v.trim().slice(0, 300) : v]);
   if (!changes.length) return bad(res, 'No valid settings in the request.');
   await asAdmin(req, async (q) => {
     for (const [k, v] of changes) {
@@ -508,7 +514,10 @@ admin.patch('/settings', wrap(async (req, res) => {
                on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`, [k, JSON.stringify(v), req.user.sub]);
     }
     await audit(q, { ...actor(req), action: 'settings_changed', details: Object.fromEntries(changes) });
+    const paused = changes.find(([k]) => k === 'service_paused');
+    if (paused) await audit(q, { ...actor(req), action: paused[1] ? 'service_paused' : 'service_resumed' });
   });
+  clearPauseCache();
   res.json(Object.fromEntries(changes));
 }));
 

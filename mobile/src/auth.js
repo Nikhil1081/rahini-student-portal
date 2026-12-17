@@ -10,9 +10,11 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [paused, setPaused] = useState(null); // message while the college has paused the service
 
   useEffect(() => {
     session.onEnded(() => setUser(null));
+    session.onPaused((message) => setPaused(message || 'This service is paused.'));
     (async () => {
       const { hasSession, profile } = await session.load().catch(() => ({ hasSession: false, profile: null }));
       if (hasSession && profile) setUser(profile);
@@ -22,8 +24,10 @@ export function AuthProvider({ children }) {
         const data = await api('GET', '/me');
         setUser(data.user);
         setOffline(false);
+        setPaused(null);
         session.saveProfile(data.user).catch(() => {});
       } catch (e) {
+        if (e.code === 'service_paused') return;
         if (e.status === 401 || e.status === 403) setUser(null);
         else setOffline(true); // keep the cached profile; screens retry on their own
       }
@@ -42,12 +46,13 @@ export function AuthProvider({ children }) {
 
   const refresh = useCallback(async () => {
     const data = await api('GET', '/me');
+    setPaused(null);
     setUser(data.user);
     session.saveProfile(data.user).catch(() => {});
     return data.user;
   }, []);
 
-  const value = useMemo(() => ({ user, ready, offline, signIn, signOut, refresh, setUser }), [user, ready, offline, signIn, signOut, refresh]);
+  const value = useMemo(() => ({ user, ready, offline, paused, signIn, signOut, refresh, setUser }), [user, ready, offline, paused, signIn, signOut, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

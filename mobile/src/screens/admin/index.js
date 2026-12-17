@@ -415,6 +415,28 @@ export function SettingsScreen() {
     <Screen>
       <Title eyebrow="Owner only">Settings</Title>
       <Msg type="info">{msg}</Msg>
+      <SectionTitle>Service for students</SectionTitle>
+      <Card style={settings?.service_paused ? { borderColor: colors.bad } : null}>
+        {!settings ? <Skeleton lines={2} /> : (
+          <>
+            <Row label="Status" value={settings.service_paused || settings.service_paused_by_environment ? 'PAUSED: students cannot use the app' : 'Running'} />
+            {settings.service_paused_by_environment ? <Msg type="err">Paused by SERVICE_PAUSED on the server. Remove that setting in Render to resume.</Msg> : null}
+            <Field label="Message students see while paused" value={settings.service_paused_message || ''} multiline maxLength={300}
+              onChangeText={(v) => setSettings((s) => ({ ...s, service_paused_message: v }))} />
+            <Text style={{ color: colors.muted, marginBottom: 10 }}>Pausing blocks students from logging in, registering and using the app. You keep full access, and no data is deleted. Resume any time.</Text>
+            {settings.service_paused ? (
+              <Button title="Resume service" variant="accent" loading={busy === 'pause'}
+                onPress={() => run('pause', async () => { await api('PATCH', '/admin/settings', { service_paused: false }); setSettings((s) => ({ ...s, service_paused: false })); return 'Service resumed. Students can use the app again.'; })} />
+            ) : (
+              <Button title="Pause service for students" variant="ghost" style={{ borderColor: colors.bad }} loading={busy === 'pause'}
+                onPress={() => confirm('Pause the service', 'Every student will be blocked until you resume. Continue?', () => run('pause', async () => {
+                  await api('PATCH', '/admin/settings', { service_paused: true, service_paused_message: settings.service_paused_message });
+                  setSettings((s) => ({ ...s, service_paused: true })); return 'Service paused for students.';
+                }))} />
+            )}
+          </>
+        )}
+      </Card>
       <SectionTitle>Referral programme</SectionTitle>
       <Card>
         {!settings ? <Skeleton lines={3} /> : Object.entries(SETTING_LABELS).map(([k, label]) => (

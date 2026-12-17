@@ -10,8 +10,19 @@ import { sha256 } from '../crypto.js';
 import { limit } from '../limits.js';
 import { resetWithToken, verifyEmailToken } from './auth.js';
 import { meta, str } from '../http.js';
+import { pauseState } from '../pause.js';
 
 export const pages = Router();
+
+// While the service is paused, every public page shows the pause message.
+pages.use(async (req, res, next) => {
+  try {
+    const s = await pauseState();
+    if (!s.paused) return next();
+    res.status(503);
+    return page(res, 'Service paused', `<h1>Service paused</h1><div class="card"><p>${esc(s.message)}</p></div>`, { status: 503 });
+  } catch (e) { next(e); }
+});
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function page(res, title, body, { nonce, status = 200 } = {}) {
