@@ -14,16 +14,16 @@ export function startMonitor() {
   every('admin-digest', 15 * 60000, adminDigest);
 }
 
-async function flushMetrics() {
-  const m = metrics.takeFinished();
-  if (!m) return;
+export async function flushMetrics() {
+  const finished = metrics.takeFinished();
+  if (!finished.length) return;
   const p = poolStats();
   const snap = metrics.snapshot();
-  await system((q) => q(
+  for (const m of finished) await system((q) => q(
     `insert into metrics_minute (ts, requests, errors_5xx, errors_4xx, rejected, avg_ms, p50_ms, p95_ms, p99_ms, active_users,
        max_inflight, pool_total, pool_waiting, rss_mb, cpu_pct)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) on conflict (ts) do nothing`,
-    [m.ts, m.requests, m.errors5xx, m.errors4xx, m.rejected, m.avgMs, m.p50Ms, m.p95Ms, m.p99Ms, snap.activeUsers,
+    [m.ts, m.requests, m.errors5xx, m.errors4xx, m.rejected, m.avgMs, m.p50Ms, m.p95Ms, m.p99Ms, m.activeUsers,
       m.maxInflight, p.total, p.waiting, snap.process.rssMb, snap.process.cpuPct]
   ));
 }

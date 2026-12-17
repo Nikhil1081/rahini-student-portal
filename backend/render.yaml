@@ -22,17 +22,37 @@ services:
           name: rahini-db
           property: connectionString
       - key: DATABASE_SSL
-        value: "true"
+        value: "false"              # the internal connection string needs no SSL
       - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_EMAIL
         value: nikhilofficial1324@gmail.com
       - key: ADMIN_PASSWORD
         sync: false
+      - key: NODE_ENV
+        value: production
+      - key: DATA_ENCRYPTION_KEY
+        sync: false                 # openssl rand -base64 32 ; back it up in a password manager
+      - key: BLIND_INDEX_KEY
+        sync: false                 # openssl rand -base64 32 ; different from the key above
+      - key: API_PUBLIC_URL
+        value: https://rahini-api.onrender.com
+      - key: ADMIN_REQUIRE_MFA
+        value: "true"
       - key: SEED_DEMO
-        value: "true"               # demo accounts for testing; set to false for launch
-      - key: DEMO_SHOW_RESET_CODE
-        value: "true"               # shows reset codes in the app; set to false once email is connected
+        value: "false"
+      - key: SMTP_HOST
+        sync: false                 # your own provider; see docs/DEPLOYMENT.md
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: ADMIN_WHATSAPP
         value: "919945344559"
       - key: CORS_ORIGIN

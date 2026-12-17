@@ -1,95 +1,67 @@
-# Rahini Student API
+# Rahini Student Portal API
 
-Backend for the Rahini Student Portal: student sign-up and login, password reset, profile, courses,
-notices, referral leads (with WhatsApp handoff to admissions), administrator-only student and referral records, and fee payments
-through Razorpay.
+The college's own backend: Node.js 22, Express 4 and PostgreSQL 16. Students
+use only their normal login; no student ever needs an API key, a developer
+account or any configuration. All service credentials live in this server's
+environment, never in the app.
 
-Stack: Node.js 20+, Express, Postgres 13+, JWT sessions, bcrypt password hashing.
+- Install, test and deploy: [../docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md)
+- Security design and test results: [../docs/SECURITY.md](../docs/SECURITY.md)
+- Migrations and rollback: [../docs/ROLLBACK.md](../docs/ROLLBACK.md)
+- Hosting capacity and costs: [../docs/HOSTING-AND-COSTS.md](../docs/HOSTING-AND-COSTS.md)
+- Load tests: [../loadtest/README.md](../loadtest/README.md)
+- Every setting: [.env.example](.env.example)
 
-## Run locally
+## What it does
 
-```bash
-cd backend
-npm install
-export DATABASE_URL="postgresql://USER:PASS@localhost:5432/rahini"
-export JWT_SECRET="$(openssl rand -hex 32)"
-export SEED_DEMO=true            # creates demo accounts (see below)
-export DEMO_SHOW_RESET_CODE=true # returns reset codes in the API response (demo only)
-npm start
-```
-
-Run the end-to-end checks against a running server:
-
-```bash
-API_URL=http://localhost:4000/api npm test
-```
-
-## Demo account (SEED_DEMO=true)
-
-`student.demo@rahini.test` / `Demo@1234` (student, DMLT). There are no demo staff or admin accounts.
-
-Turn off `SEED_DEMO` and `DEMO_SHOW_RESET_CODE` before launch.
-
-## Administrator access
-
-Only one account can see the student and referral tables, contact details, analytics and exports:
-`ADMIN_EMAIL` (default `nikhilofficial1324@gmail.com`). It is created or updated at startup from
-`ADMIN_PASSWORD`, which lives only in the server environment.
-
-- Nobody can register that email, and the app's forgot/reset flow never works for it. To change the
-  admin password, change `ADMIN_PASSWORD` and redeploy (this also signs the admin out everywhere).
-- At startup every other account with a staff or admin role is turned back into a student.
-- Every request is checked against the database: role `admin` **and** the admin email. Tokens carry no role.
-- Admin endpoints: `GET /api/admin/students`, `GET /api/admin/referrals`, `PATCH /api/admin/referrals/:id`,
-  `GET /api/admin/stats`, `GET /api/admin/export/students.csv`, `GET /api/admin/export/referrals.csv`,
-  and `POST /api/notices`. Students get `403`, anonymous callers `401`.
-- Students only ever receive their own profile, payments and referrals (friend name, course, status;
-  no contact details).
-- Database: row-level security on `users`, `referrals` and `payments`. Each request runs in a
-  transaction tagged with the caller's context, so a student context can only read or write its own
-  rows even if a query is wrong. If the database login is a superuser, requests switch to the
-  restricted role `rahini_rls` so the policies still apply.
-- When a referred friend registers (matching mobile or email, or the referrer's student ID as a
-  referral code), the referral is marked `registered` and linked to the new student, and the new
-  student records who referred them. The admin screen refreshes every 15 seconds.
-
-Test it: `node test/privacy.mjs` (67 checks; see the header of the file for the variables it needs).
-
-## Environment variables
-
-| Name | Required | Purpose |
-|---|---|---|
-| `DATABASE_URL` | yes | Postgres connection string |
-| `JWT_SECRET` | yes | Signs session tokens. Keep it secret. |
-| `ADMIN_EMAIL` | no | The only administrator (default `nikhilofficial1324@gmail.com`) |
-| `ADMIN_PASSWORD` | yes, for admin access | Administrator password, at least 12 characters |
-| `DATABASE_SSL` | Render | `true` for Render's external connections |
-| `PORT` | no | Defaults to 4000 (Render sets this) |
-| `ADMIN_WHATSAPP` | no | Admissions number for referral alerts, digits with country code |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | no | WhatsApp Business Cloud API for automatic alerts |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | no | Fee payments. Without them, payment endpoints return 503. |
-| `DEMO_SHOW_RESET_CODE` | no | `true` returns the reset code in the response (demo only) |
-| `SEED_DEMO` | no | `true` creates the demo accounts on start |
-| `CORS_ORIGIN` | no | Comma-separated allowed origins. Defaults to all. |
+| Area | Details |
+|---|---|
+| Accounts | Registration (transaction-safe, idempotent), login, Argon2id passwords, 15-minute access tokens + rotating refresh tokens, lockout, new-device emails |
+| Email | Verification, welcome, password reset (single-use 15-minute link, 60 s cooldown), password changed, referral registered/approved/rejected, suspicious sign-in, admin digest and alerts. Queued in PostgreSQL, retried with backoff, sent only through the owner's SMTP |
+| Referrals | Unique code and link per student; Table 1 (students/referrers with counts) and Table 2 (students who joined through a referral) with server-side search, sort, filter, pagination; approve/reject; CSV, Excel, PDF exports; leads from "Refer a friend" |
+| Administrator | One account (`ADMIN_EMAIL`), two-factor sign-in, analytics, System Health, alerts, audit log, sign-in history, settings, application API keys |
+| Protection | Row-level security, AES-256-GCM for phone numbers and contacts, per-user and per-IP limits, priority load shedding, idempotency keys, compression, security headers |
 
 ## API overview
 
-All routes are under `/api`. Send `Authorization: Bearer <token>` for protected routes.
+Student: `POST /api/auth/register | login | refresh | logout | forgot | reset-password | mfa`,
+`POST /api/auth/verify-email/resend`, `GET|PATCH /api/me`, `POST /api/me/password`,
+`GET /api/me/referrals`, `GET|POST /api/referrals`, `GET /api/notices`,
+`GET /api/courses`, `GET /api/referral-codes/:code`, `GET /api/payments`.
 
-- `POST /auth/register`, `POST /auth/login`, `POST /auth/forgot`, `POST /auth/reset`
-- `GET /me`, `PATCH /me`
-- `GET /courses`
-- `GET /notices`, `POST /notices` (staff)
-- `POST /referrals`, `GET /referrals` (`?scope=all` for staff), `PATCH /referrals/:id` (staff)
-- `GET /payments`, `POST /payments/order`, `POST /payments/verify`
-- `GET /admin/stats` (staff)
+Administrator (`/api/admin`, admin + two-factor only): `students`, `students/:id`,
+`students/:id/reset-link`, `referral-registrations` (+ `/:id/approve|reject`),
+`leads`, `stats`, `health`, `audit`, `logins`, `jobs`, `settings`, `email/status`,
+`email/test`, `api-keys` (+ rotate, revoke, revoke-all, usage), `mfa/*`,
+`export/:table.:format`, `export-link`.
 
-## Notes before launch
+Integrations (`/api/v1/service`, application API key with scopes): `stats`,
+`students` (masked), `referral-registrations`, `leads`.
 
-- **Password reset email/SMS:** `POST /auth/forgot` creates a code but does not send it yet. Add an
-  email or SMS provider where the comment in `routes.js` says so.
-- **WhatsApp Cloud API:** outside the 24-hour customer-service window, Meta only allows approved
-  message templates. The automatic alert sends free text, so it works only inside that window.
-  Create an approved template for production alerts.
-- **Staff roles** are read from the signed token. A role change takes effect at the next login.
-- **Demo accounts and reset codes** must be turned off for launch.
+Pages: `/verify-email`, `/reset-password`, `/r/:code`. Health: `/api/health`, `/api/health/ready`.
+
+## Files
+
+```
+migrations/001_base.sql, 002_production.sql   schema (run automatically, once each)
+src/server.js        start-up: config check, migrations, backfill, admin, worker
+src/app.js           middleware, routing, error handling
+src/config.js        environment variables and validation
+src/db.js            pool, row-level-security contexts, migration runner
+src/backfill.js      encrypts existing data, assigns referral codes
+src/crypto.js        AES-256-GCM, blind indexes, tokens, referral codes
+src/passwords.js     Argon2id with a concurrency cap
+src/sessions.js      access/refresh tokens
+src/totp.js          two-factor codes
+src/authz.js         requireAuth / requireAdmin
+src/limits.js        rate limits, load shedding, idempotency
+src/jobs.js          job queue and worker
+src/mailer.js        SMTP and email templates
+src/monitor.js       metrics storage, alerts, cleanup, digest, health report
+src/metrics.js       request timing, active users
+src/apiKeys.js       application API keys
+src/exporters.js     CSV, Excel, PDF
+src/routes/          auth, student, admin, service, pages
+scripts/decrypt-mobiles.mjs   rollback helper
+test/platform.test.mjs        integration and security tests
+```

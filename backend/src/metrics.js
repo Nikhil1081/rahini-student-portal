@@ -19,15 +19,21 @@ const state = {
   lastCpu: process.cpuUsage(),
   lastCpuAt: Date.now(),
   cpuPct: 0,
-  rateLimited: {}
+  rateLimited: {},
+  pending: [] // finished minutes waiting to be stored
 };
 
+// Closes the current minute when the clock passes it: keeps it for the live
+// view (history) and queues it for storage (pending).
 function roll(now) {
   const ts = Math.floor(now / 60000) * 60000;
-  if (ts === state.minute.ts) return null;
+  if (ts === state.minute.ts) return;
   const done = state.minute;
   state.minute = emptyMinute(ts);
-  return done;
+  state.history.push(done);
+  if (state.history.length > 60) state.history.shift();
+  state.pending.push(done);
+  if (state.pending.length > 120) state.pending.shift();
 }
 
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null);
@@ -52,8 +58,7 @@ export function summarise(m) {
 export const metrics = {
   record(ms, status, userId) {
     const now = Date.now();
-    const done = roll(now);
-    if (done) state.history.push(done), state.history.length > 60 && state.history.shift();
+    roll(now);
     const m = state.minute;
     m.requests += 1;
     state.totalRequests += 1;
@@ -103,14 +108,10 @@ export const metrics = {
     return state.cpuPct;
   },
 
-  /** Takes the finished minute (if any) for storage. */
+  /** Takes every finished minute not yet stored. */
   takeFinished() {
-    const done = roll(Date.now());
-    if (done) {
-      state.history.push(done);
-      if (state.history.length > 60) state.history.shift();
-    }
-    return done ? summarise(done) : null;
+    roll(Date.now());
+    return state.pending.splice(0).map(summarise);
   },
 
   snapshot() {

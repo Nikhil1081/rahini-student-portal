@@ -1,0 +1,11 @@
+duplicate emails|0
+duplicate mobile numbers|0
+students without referral code|0
+duplicate referral codes|0
+self referrals|0
+students with two referral assignments|0
+referral rows pointing at missing users|0
+referred_by out of sync with referral table|0
+unencrypted mobile numbers|0
+duplicate open leads for one number|0
+jobs stuck running|0

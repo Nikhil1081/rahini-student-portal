@@ -5,3 +5,7 @@ node_modules/
 mobile/android/
 mobile/ios/
 mobile/dist/
+loadtest/fixtures.json
+loadtest/results/server.log
+loadtest/results/smtp-sink.log
+backend/.env

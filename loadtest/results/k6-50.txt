@@ -1,0 +1,46 @@
+
+     ✓ admin stats 200
+     ✓ table 1 200
+     ✓ table 2 200
+     ✓ health 200
+     ✓ register 201
+     ✓ my referrals 200
+     ✓ leads 200
+     ✓ login 200
+     ✓ me 200
+     ✓ notices 200
+     ✓ forgot 200
+     ✓ referral 201/409/429
+     ✓ verify page 200/400
+     ✓ courses 200
+     ✓ referral link 200
+     ✓ code check 200
+
+     █ startup
+
+       ✓ courses 200
+
+   ✓ checks.........................: 100.00% 2422 out of 2422
+     critical_ms....................: avg=20.36ms  min=3.53ms   med=10.56ms p(90)=46.94ms  p(95)=54.85ms  p(99)=75.18ms  max=99.03ms count=162 
+     data_received..................: 5.8 MB  41 kB/s
+     data_sent......................: 903 kB  6.5 kB/s
+     group_duration.................: avg=4.27ms   min=2.14ms   med=3.88ms  p(90)=6.17ms   p(95)=7.36ms   p(99)=10.91ms  max=14ms    count=50  
+     http_req_blocked...............: avg=17.02µs  min=1.64µs   med=6.25µs  p(90)=10.69µs  p(95)=16.74µs  p(99)=353.35µs max=2.84ms  count=2422
+     http_req_connecting............: avg=7.86µs   min=0s       med=0s      p(90)=0s       p(95)=0s       p(99)=222.82µs max=2.67ms  count=2422
+     http_req_duration..............: avg=20.58ms  min=1.03ms   med=3.63ms  p(90)=14.89ms  p(95)=32.48ms  p(99)=1.03s    max=1.31s   count=2422
+       { expected_response:true }...: avg=20.58ms  min=1.03ms   med=3.63ms  p(90)=14.89ms  p(95)=32.48ms  p(99)=1.03s    max=1.31s   count=2422
+     ✓ { kind:interactive }.........: avg=20.29ms  min=1.03ms   med=3.52ms  p(90)=12.94ms  p(95)=20.12ms  p(99)=1.04s    max=1.31s   count=2333
+     http_req_failed................: 0.00%   0 out of 2422
+     http_req_receiving.............: avg=111.12µs min=18.96µs  med=94.88µs p(90)=156.78µs p(95)=186.43µs p(99)=352.08µs max=3.06ms  count=2422
+     http_req_sending...............: avg=30.99µs  min=5.49µs   med=24.91µs p(90)=53.83µs  p(95)=69.13µs  p(99)=125.63µs max=596.6µs count=2422
+     http_req_tls_handshaking.......: avg=0s       min=0s       med=0s      p(90)=0s       p(95)=0s       p(99)=0s       max=0s      count=2422
+     http_req_waiting...............: avg=20.44ms  min=978.77µs med=3.46ms  p(90)=14.75ms  p(95)=32.38ms  p(99)=1.03s    max=1.31s   count=2422
+     http_reqs......................: 2422    17.328969/s
+     iteration_duration.............: avg=5.24s    min=2.02s    med=5.34s   p(90)=7.49s    p(95)=7.74s    p(99)=7.94s    max=8s      count=1152
+     iterations.....................: 1152    8.24235/s
+     referrals_created..............: 73      0.522302/s
+     registrations_created..........: 8       0.057239/s
+   ✓ unexpected_errors..............: 0       0/s
+     vus............................: 2       min=2            max=52
+     vus_max........................: 52      min=52           max=52
+

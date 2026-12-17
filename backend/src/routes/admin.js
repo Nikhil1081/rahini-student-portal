@@ -2,6 +2,8 @@
 // (role 'admin' AND the configured admin email, checked in the database), and
 // runs its queries in the 'admin' row-level security context.
 import { Router } from 'express';
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { withContext } from '../db.js';
 import { decryptSafe, encrypt, decrypt, mobileIndex } from '../crypto.js';
@@ -13,7 +15,7 @@ import { requireAdmin, requireAuth, invalidateUser } from '../authz.js';
 import { limit, priority } from '../limits.js';
 import { UUID_RE, bad, likeTerm, pageParams, str, wrap } from '../http.js';
 import { referralLink } from '../users.js';
-import { revokeAllSessions } from '../sessions.js';
+import { isAdminRow, revokeAllSessions } from '../sessions.js';
 import { issueEmailToken, resetUrl, verifyUrl } from './auth.js';
 import { toCsv, toPdf, toXlsx } from '../exporters.js';
 import { API_SCOPES, generateApiKey } from '../apiKeys.js';
@@ -331,25 +333,57 @@ const EXPORTS = {
   }
 };
 
-admin.get('/export/:table.:format', heavy, limit({ name: 'export', windowMs: 10 * 60000, max: 20, by: 'user' }), wrap(async (req, res) => {
-  const spec = EXPORTS[req.params.table];
-  const format = req.params.format;
+async function sendExport(res, { table, format, query, userId, ip }) {
+  const spec = EXPORTS[table];
   if (!spec || !['csv', 'xlsx', 'pdf'].includes(format)) return res.status(404).json({ error: 'Not found.' });
+  const fakeReq = { query: query || {} };
   const params = [];
-  const sql = spec.sql(req, params);
-  const rows = await asAdmin(req, async (q) => {
+  const sql = spec.sql(fakeReq, params);
+  const rows = await withContext('admin', userId, async (q) => {
     const r = await q(sql, params);
-    await audit(q, { ...actor(req), action: 'data_export', targetType: req.params.table, details: { format, rows: r.rows.length, filters: { ...req.query } } });
+    await audit(q, { actorId: userId, actor: 'admin', ip, action: 'data_export', targetType: table, details: { format, rows: r.rows.length, filters: query || {} } });
     return r.rows;
   });
   const items = rows.map((r, i) => spec.map(r, i, 0));
   const columns = spec.columns.map(([key, label, width]) => ({ key, label, width }));
-  const stamp = new Date().toISOString().slice(0, 10);
-  const name = `rahini-${req.params.table}-${stamp}.${format}`;
+  const name = `rahini-${table}-${new Date().toISOString().slice(0, 10)}.${format}`;
   res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  res.setHeader('Cache-Control', 'no-store');
   if (format === 'csv') return res.type('text/csv; charset=utf-8').send(toCsv(columns, items));
   if (format === 'xlsx') return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(await toXlsx(spec.title, columns, items));
   return res.type('application/pdf').send(await toPdf(spec.title, columns, items));
+}
+
+const FILTER_KEYS = ['q', 'status', 'verified', 'hasReferrals', 'course', 'referrerId', 'source', 'sort', 'dir'];
+const pickFilters = (src) => Object.fromEntries(FILTER_KEYS.filter((k) => src?.[k] !== undefined && src[k] !== '').map((k) => [k, str(src[k], 100)]));
+
+admin.get('/export/:table.:format', heavy, limit({ name: 'export', windowMs: 10 * 60000, max: 20, by: 'user' }), wrap((req, res) =>
+  sendExport(res, { table: req.params.table, format: req.params.format, query: pickFilters(req.query), userId: req.user.sub, ip: req.ip })));
+
+/**
+ * A browser on a phone cannot send the login header when it downloads a file,
+ * so the app asks for a one-time link valid for 2 minutes, bound to this admin.
+ */
+admin.post('/export-link', limit({ name: 'export-link', windowMs: 10 * 60000, max: 20, by: 'user' }), wrap(async (req, res) => {
+  const table = str(req.body?.table, 40);
+  const format = str(req.body?.format, 5);
+  if (!EXPORTS[table] || !['csv', 'xlsx', 'pdf'].includes(format)) return bad(res, 'Unknown export.');
+  const jti = crypto.randomUUID();
+  const token = jwt.sign({ sub: req.user.sub, purpose: 'export', table, format, query: pickFilters(req.body?.filters), jti }, config.jwtSecret, { algorithm: 'HS256', expiresIn: '2m' });
+  res.json({ url: `${config.apiPublicUrl}/api/download/${token}`, expiresInSeconds: 120 });
+}));
+
+const usedExportTokens = new Map();
+export const download = Router();
+download.get('/:token', heavy, limit({ name: 'download', windowMs: 60000, max: 20 }), wrap(async (req, res) => {
+  let p;
+  try { p = jwt.verify(req.params.token, config.jwtSecret, { algorithms: ['HS256'] }); } catch { return res.status(410).type('text').send('This download link has expired. Create a new one in the app.'); }
+  if (p.purpose !== 'export' || usedExportTokens.has(p.jti)) return res.status(410).type('text').send('This download link has already been used.');
+  const u = (await withContext('system', null, (q) => q('select role, email, status, mfa_enabled_at from users where id = $1', [p.sub]))).rows[0];
+  if (!u || !isAdminRow(u) || u.status !== 'active' || (config.adminRequireMfa && !u.mfa_enabled_at)) return res.status(403).type('text').send('Administrator access only.');
+  usedExportTokens.set(p.jti, Date.now());
+  for (const [k, t] of usedExportTokens) if (Date.now() - t > 300000) usedExportTokens.delete(k);
+  return sendExport(res, { table: p.table, format: p.format, query: p.query, userId: p.sub, ip: req.ip });
 }));
 
 /* =====================================================================

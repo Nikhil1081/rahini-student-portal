@@ -381,6 +381,13 @@ test('exports: CSV, Excel and PDF for the administrator only', async () => {
   const pdf = await call('GET', '/api/admin/export/referral-registrations.pdf?status=pending', { token: S.admin, raw: true });
   assert.equal(pdf.status, 200);
   assert.equal(pdf.buf.subarray(0, 4).toString(), '%PDF');
+  const link = await call('POST', '/api/admin/export-link', { token: S.admin, body: { table: 'students', format: 'csv', filters: { q: S.A.studentId } } });
+  const path = new URL(link.data.url).pathname;
+  const dl = await call('GET', path, { raw: true });
+  assert.equal(dl.status, 200);
+  assert.ok(dl.text.includes(S.A.email) && !dl.text.includes(S.B.email), 'filters applied');
+  assert.equal((await call('GET', path, { raw: true })).status, 410, 'one use');
+  assert.equal((await asStudent('POST', '/api/admin/export-link', { token: S.A.access, body: { table: 'students', format: 'csv' } })).status, 403);
   for (const p of ['/api/admin/export/students.csv', '/api/admin/export/students.xlsx', '/api/admin/export/leads.pdf']) {
     assert.equal((await asStudent('GET', p, { token: S.A.access })).status, 403);
   }
@@ -485,6 +492,17 @@ test('suspension: a suspended student is signed out and cannot log in', async ()
   assert.equal((await call('GET', '/api/me', { token: r.data.accessToken })).status, 401);
   assert.equal((await call('POST', '/api/auth/login', { body: { email: p.email, password: p.password } })).status, 403);
   assert.equal((await call('POST', '/api/auth/refresh', { body: { refreshToken: r.data.refreshToken } })).status, 401);
+});
+
+test('monitoring: finished minutes are stored and feed the 30-day totals', async () => {
+  const { flushMetrics } = await import('../src/monitor.js');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61000; // the clock passes the minute boundary
+  try { await flushMetrics(); } finally { Date.now = realNow; }
+  const { rows } = await sys('select requests, p95_ms, active_users from metrics_minute order by ts desc limit 1');
+  assert.ok(rows.length === 1 && rows[0].requests > 0 && rows[0].p95_ms > 0, JSON.stringify(rows));
+  const h = await call('GET', '/api/admin/health', { token: S.admin });
+  assert.ok(h.data.traffic30d.requests > 0, 'history no longer empty');
 });
 
 test('health and analytics report real measured values', async () => {

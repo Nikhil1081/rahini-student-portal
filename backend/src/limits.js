@@ -105,6 +105,8 @@ export function idempotent(scopeName) {
     } catch (err) {
       return next(err);
     }
+    // Store the outcome BEFORE replying, so a retry that arrives right after the
+    // reply always finds it (never "still processing").
     const json = res.json.bind(res);
     res.json = (body) => {
       const status = res.statusCode;
@@ -113,8 +115,8 @@ export function idempotent(scopeName) {
           "update idempotency_keys set status = 'done', http_status = $3, response = $4 where scope = $1 and key = $2",
           [scope, key, status, JSON.stringify(body)]))
         : withContext('system', null, (q) => q('delete from idempotency_keys where scope = $1 and key = $2', [scope, key]));
-      save.catch((err) => console.error('idempotency save failed', err.message));
-      return json(body);
+      save.catch((err) => console.error('idempotency save failed', err.message)).finally(() => json(body));
+      return res;
     };
     next();
   };
