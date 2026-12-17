@@ -10,7 +10,7 @@ app for one owner account.
 | `backend/` | API, database migrations, email queue, tests. See [backend/README.md](backend/README.md) |
 | `mobile/` | Android app (and web build). Students and the administrator use the same app |
 | `loadtest/` | k6 load and stress tests, synthetic data seeder, results |
-| `docs/` | [Deployment](docs/DEPLOYMENT.md), [security](docs/SECURITY.md), [rollback](docs/ROLLBACK.md), [hosting and costs](docs/HOSTING-AND-COSTS.md) |
+| `docs/` | [Completion report](docs/COMPLETION-REPORT.md), [deployment](docs/DEPLOYMENT.md), [security](docs/SECURITY.md), [rollback](docs/ROLLBACK.md), [hosting and costs](docs/HOSTING-AND-COSTS.md) |
 | `.github/workflows/` | Builds the Android APK and runs the backend tests on every push |
 | `index.html` | The first browser prototype (data kept in the browser only). Superseded by the app; not for real student data |
 
