@@ -1,25 +1,53 @@
-import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Platform, RefreshControl, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Alert, Linking, Platform, RefreshControl, Share, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Button, Card, Choice, Field, Msg, Pill, Row, Screen, Title, colors } from '../ui';
+import { Button, Card, Choice, Field, LinkButton, Msg, PasswordField, Pill, Row, Screen, SectionTitle, Skeleton, Title, colors } from '../ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STATUS_LABEL = { new: 'New', contacted: 'Contacted', registered: 'Registered', enrolled: 'Enrolled', closed: 'Closed' };
+const STATUS_LABEL = { new: 'New', contacted: 'Contacted', registered: 'Registered', enrolled: 'Enrolled', closed: 'Closed', pending: 'Pending', approved: 'Approved', rejected: 'Not approved' };
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+// Courses rarely change: the app ships with them so forms work instantly, even
+// while the server is waking up, and refreshes them from the server once.
+export const BUNDLED_COURSES = [
+  { id: 'ddt', code: 'DDT', name: 'Diploma in Dialysis Technology', feeInr: 0 },
+  { id: 'dmit', code: 'DMIT', name: 'Diploma in Medical Imaging Technology', feeInr: 0 },
+  { id: 'dmlt', code: 'DMLT', name: 'Diploma in Medical Laboratory Technology', feeInr: 0 },
+  { id: 'otat', code: 'OTAT', name: 'Operation Theatre & Anaesthesia Technology', feeInr: 0 }
+];
+const cache = { courses: null, notices: null };
+let coursesRequest = null;
+export async function getCourses() {
+  if (cache.courses) return cache.courses;
+  if (!coursesRequest) {
+    coursesRequest = api('GET', '/courses', null, { auth: false })
+      .then((c) => { cache.courses = c; return c; })
+      .catch(() => BUNDLED_COURSES)
+      .finally(() => { coursesRequest = null; });
+  }
+  return coursesRequest;
+}
+
+function shareReferral(user) {
+  const message = `Join me at Rahini Paramedical College. Use my referral code ${user.referralCode} when you register in the student app.${user.referralLink ? `\n${user.referralLink}` : ''}`;
+  Share.share({ message }).catch(() => {});
+}
 
 /* ---------- Home ---------- */
 export function HomeScreen({ navigation }) {
-  const { user } = useAuth();
-  const [notices, setNotices] = useState([]);
+  const { user, offline } = useAuth();
+  const [notices, setNotices] = useState(cache.notices);
   const [refreshing, setRefreshing] = useState(false);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
-    setErr('');
     try {
-      setNotices(await api('GET', '/notices'));
+      const n = await api('GET', '/notices');
+      cache.notices = n;
+      setNotices(n);
+      setErr('');
     } catch (e) {
       setErr(e.message);
     }
@@ -35,24 +63,34 @@ export function HomeScreen({ navigation }) {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}>
-      <Title eyebrow="Welcome">Hello, {user.fullName.split(' ')[0]}</Title>
-      <Msg type="err">{err}</Msg>
+      <Title eyebrow="Welcome">Hello, {String(user.fullName || '').split(' ')[0]}</Title>
+      {offline ? <Msg type="info">Showing saved details. The server is starting up or your connection is slow; pull down to retry.</Msg> : null}
+      <Msg type="err">{err && !offline ? err : ''}</Msg>
+      {!user.isAdmin && user.emailVerified === false ? (
+        <Card style={{ borderColor: '#F0C987', backgroundColor: '#FFF8EC' }}>
+          <Text style={{ color: '#7A4A00', marginBottom: 8 }}>Please confirm your email address. We sent you a link when you registered.</Text>
+          <LinkButton title="Manage in Profile" onPress={() => navigation.navigate('Profile')} />
+        </Card>
+      ) : null}
       <Card>
-        <Row label={user.isAdmin ? 'Account' : 'Student ID'} value={user.isAdmin ? 'Administrator' : user.studentId} />
+        <Row label={user.isAdmin ? 'Account' : 'Student ID'} value={user.isAdmin ? 'Administrator' : user.studentId || '—'} />
         <Row label="Email" value={user.email} />
-        <Row label="Status" value="Registered" />
       </Card>
       {user.isAdmin ? null : (
         <Card>
-          <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Refer a friend</Text>
-          <Text style={{ color: colors.muted, marginBottom: 8 }}>Know someone who would like a healthcare diploma? Send us their details.</Text>
-          <Text style={{ color: colors.muted, marginBottom: 12 }}>Your referral code is {user.studentId}. Friends can enter it when they register.</Text>
-          <Button title="Refer a friend" variant="accent" onPress={() => navigation.navigate('Refer')} />
+          <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Your referral code</Text>
+          <Text selectable style={{ fontSize: 26, fontWeight: '800', letterSpacing: 3, color: colors.brandInk, marginBottom: 8 }}>{user.referralCode || '—'}</Text>
+          <Text style={{ color: colors.muted, marginBottom: 12 }}>Friends enter this code when they register. You can see who joined in “Refer a friend”.</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Share my code" variant="accent" onPress={() => shareReferral(user)} style={{ flex: 1 }} disabled={!user.referralCode} />
+            <Button title="Refer a friend" variant="ghost" onPress={() => navigation.navigate('Refer')} style={{ flex: 1 }} />
+          </View>
         </Card>
       )}
-      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>Notices</Text>
-      {notices.length === 0 ? <Text style={{ color: colors.muted }}>No notices yet.</Text> : null}
-      {notices.map((n) => (
+      <SectionTitle>Notices</SectionTitle>
+      {notices === null ? <Skeleton lines={3} /> : null}
+      {notices && notices.length === 0 ? <Text style={{ color: colors.muted }}>No notices yet.</Text> : null}
+      {(notices || []).map((n) => (
         <Card key={n.id}>
           <Pill tone={n.audience === 'all' ? 'soft' : 'muted'}>{n.audience === 'all' ? 'For everyone' : n.audience === 'students' ? 'Students' : 'Admin only'}</Pill>
           <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 16, marginBottom: 4 }}>{n.title}</Text>
@@ -65,18 +103,23 @@ export function HomeScreen({ navigation }) {
 
 /* ---------- Refer ---------- */
 export function ReferScreen() {
-  const [courses, setCourses] = useState([]);
-  const [mine, setMine] = useState([]);
+  const { user } = useAuth();
+  const [courses, setCourses] = useState(cache.courses || BUNDLED_COURSES);
+  const [leads, setLeads] = useState(null);
+  const [mine, setMine] = useState(null);
   const [form, setForm] = useState({ friendName: '', friendMobile: '', friendEmail: '', courseId: '', note: '' });
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const idemKey = useRef(null);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
-  useFocusEffect(useCallback(() => {
-    api('GET', '/courses').then(setCourses).catch(() => {});
-    api('GET', '/referrals').then(setMine).catch(() => {});
-  }, []));
+  const load = useCallback(() => {
+    getCourses().then(setCourses).catch(() => {});
+    api('GET', '/referrals').then(setLeads).catch(() => setLeads([]));
+    api('GET', '/me/referrals').then(setMine).catch(() => setMine({ summary: { total: 0, approved: 0, pending: 0 }, items: [] }));
+  }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function submit() {
     setErr('');
@@ -85,13 +128,16 @@ export function ReferScreen() {
     if (form.friendEmail && !EMAIL_RE.test(form.friendEmail.trim())) return setErr('Enter a valid email address or leave it blank.');
     if (!form.courseId) return setErr('Choose a course.');
     setBusy(true);
+    idemKey.current = idemKey.current || `lead-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     try {
-      const data = await api('POST', '/referrals', form);
+      const data = await api('POST', '/referrals', form, { idempotent: true, idempotencyKey: idemKey.current });
       setPending({ id: data.referral.id, url: data.whatsappUrl });
       setForm({ friendName: '', friendMobile: '', friendEmail: '', courseId: '', note: '' });
-      setMine(await api('GET', '/referrals'));
+      idemKey.current = null;
+      load();
     } catch (e) {
       setErr(e.message);
+      if (e.status && e.status < 500) idemKey.current = null;
     } finally {
       setBusy(false);
     }
@@ -100,32 +146,55 @@ export function ReferScreen() {
   return (
     <Screen>
       <Title eyebrow="Students Corner">Refer a friend</Title>
+      <Card>
+        <Text style={{ color: colors.muted }}>Your code</Text>
+        <Text selectable style={{ fontSize: 22, fontWeight: '800', letterSpacing: 3, color: colors.brandInk }}>{user.referralCode}</Text>
+        {mine ? (
+          <View style={{ marginTop: 10 }}>
+            <Row label="Friends who registered" value={String(mine.summary.total)} />
+            <Row label="Approved" value={String(mine.summary.approved)} />
+            <Row label="Waiting for review" value={String(mine.summary.pending)} />
+          </View>
+        ) : <Skeleton lines={2} />}
+        <Button title="Share my code" variant="accent" onPress={() => shareReferral(user)} style={{ marginTop: 12 }} />
+      </Card>
+
+      <SectionTitle>Send a friend's details</SectionTitle>
       <Msg type="err">{err}</Msg>
       {pending ? (
         <Card>
-          <Text style={{ color: colors.brandInk, fontWeight: '700', marginBottom: 6 }}>Referral saved: {pending.id}</Text>
-          <Text style={{ color: colors.muted, marginBottom: 12 }}>
-            Send the details to the admissions team on WhatsApp. The lead reaches them when you press Send.
-          </Text>
-          <Button title="Send to admissions on WhatsApp" variant="accent" onPress={() => Linking.openURL(pending.url)} />
+          <Text style={{ color: colors.brandInk, fontWeight: '700', marginBottom: 6 }}>Referral saved</Text>
+          <Text style={{ color: colors.muted, marginBottom: 12 }}>You can also send the details to the admissions team on WhatsApp.</Text>
+          <Button title="Send on WhatsApp" variant="accent" onPress={() => Linking.openURL(pending.url)} />
         </Card>
       ) : null}
       <Card>
-        <Field label="Friend's full name" value={form.friendName} onChangeText={set('friendName')} />
+        <Field label="Friend's full name" value={form.friendName} onChangeText={set('friendName')} autoCapitalize="words" />
         <Field label="Friend's mobile number" value={form.friendMobile} onChangeText={set('friendMobile')} keyboardType="phone-pad" />
         <Field label="Friend's email (optional)" value={form.friendEmail} onChangeText={set('friendEmail')} keyboardType="email-address" />
         <Text style={{ color: colors.text, fontWeight: '600', marginBottom: 8 }}>Interested course</Text>
         <Choice options={courses.map((c) => ({ value: c.id, label: c.code }))} value={form.courseId} onChange={set('courseId')} />
-        <Field label="Note (optional)" value={form.note} onChangeText={set('note')} multiline />
-        <Button title="Prepare referral" onPress={submit} loading={busy} />
+        <Field label="Note (optional)" value={form.note} onChangeText={set('note')} multiline maxLength={500} />
+        <Button title="Send referral" onPress={submit} loading={busy} />
       </Card>
-      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>Your referrals</Text>
-      {mine.length === 0 ? <Text style={{ color: colors.muted }}>You have not referred anyone yet.</Text> : null}
-      {mine.map((r) => (
+
+      <SectionTitle>Friends who registered with your code</SectionTitle>
+      {mine === null ? <Skeleton lines={2} /> : mine.items.length === 0 ? <Text style={{ color: colors.muted, marginBottom: 8 }}>No one yet.</Text> : null}
+      {(mine?.items || []).map((r) => (
+        <Card key={r.id}>
+          <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{r.firstName}</Text>
+          <Text style={{ color: colors.muted, marginTop: 2 }}>Registered {new Date(r.registeredAt).toLocaleDateString('en-IN')}</Text>
+          <View style={{ marginTop: 8 }}><Pill tone={r.status === 'approved' ? 'good' : r.status === 'rejected' ? 'muted' : 'soft'}>{STATUS_LABEL[r.status]}</Pill></View>
+        </Card>
+      ))}
+
+      <SectionTitle>Details you sent</SectionTitle>
+      {leads === null ? <Skeleton lines={2} /> : leads.length === 0 ? <Text style={{ color: colors.muted }}>You have not sent any yet.</Text> : null}
+      {(leads || []).map((r) => (
         <Card key={r.id}>
           <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{r.friendName}</Text>
           <Text style={{ color: colors.muted, marginTop: 2 }}>{r.courseCode} · {new Date(r.createdAt).toLocaleDateString('en-IN')}</Text>
-          <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Pill tone={r.registered ? 'good' : 'soft'}>{STATUS_LABEL[r.status] || r.status}</Pill></View>
+          <View style={{ marginTop: 8 }}><Pill tone={r.registered ? 'good' : 'soft'}>{STATUS_LABEL[r.status] || r.status}</Pill></View>
         </Card>
       ))}
     </Screen>
@@ -134,22 +203,19 @@ export function ReferScreen() {
 
 /* ---------- Courses ---------- */
 export function CoursesScreen() {
-  const [courses, setCourses] = useState([]);
+  const [courses, setCourses] = useState(cache.courses || BUNDLED_COURSES);
   const [err, setErr] = useState('');
-  useFocusEffect(useCallback(() => {
-    api('GET', '/courses').then(setCourses).catch((e) => setErr(e.message));
-  }, []));
+  useFocusEffect(useCallback(() => { getCourses().then(setCourses).catch((e) => setErr(e.message)); }, []));
   return (
     <Screen>
       <Title eyebrow="Diploma courses">Our programmes</Title>
       <Msg type="err">{err}</Msg>
-      {courses.map((c) => (
+      {courses === null ? <Skeleton lines={4} /> : null}
+      {(courses || []).map((c) => (
         <Card key={c.id}>
           <Pill>{c.code}</Pill>
           <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 16, marginBottom: 4 }}>{c.name}</Text>
-          <Text style={{ color: colors.muted }}>
-            {c.feeInr ? `Fee: ${inr(c.feeInr)}` : 'Fee: confirm with the admissions office'}
-          </Text>
+          <Text style={{ color: colors.muted }}>{c.feeInr ? `Fee: ${inr(c.feeInr)}` : 'Fee: confirm with the admissions office'}</Text>
         </Card>
       ))}
       <Text style={{ color: colors.muted, marginTop: 4 }}>Duration, eligibility and fees: confirm with the admissions office before you apply.</Text>
@@ -160,48 +226,31 @@ export function CoursesScreen() {
 /* ---------- Fees ---------- */
 export function FeesScreen() {
   const { user } = useAuth();
-  const [payments, setPayments] = useState([]);
+  const [payments, setPayments] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [info, setInfo] = useState('');
-
-  useFocusEffect(useCallback(() => {
-    api('GET', '/payments').then(setPayments).catch((e) => setErr(e.message));
-  }, []));
-
+  useFocusEffect(useCallback(() => { api('GET', '/payments').then(setPayments).catch((e) => { setErr(e.message); setPayments([]); }); }, []));
   async function payFee() {
     setErr('');
-    setInfo('');
     setBusy(true);
-    try {
-      const order = await api('POST', '/payments/order');
-      setInfo(`Payment order ${order.orderId} created for ${inr(order.amountPaise / 100)}. The Razorpay checkout opens here once the native payment SDK is added in the store build.`);
-    } catch (e) {
-      setErr(e.message);
-    } finally {
-      setBusy(false);
-    }
+    try { await api('POST', '/payments/order'); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
-
   return (
     <Screen>
       <Title eyebrow="Fees">Fee payments</Title>
       <Msg type="err">{err}</Msg>
-      <Msg type="ok">{info}</Msg>
       <Card>
         <Row label="Course" value={user.courseId ? user.courseId.toUpperCase() : 'Not set'} />
-        <Row label="Payments made" value={String(payments.filter((p) => p.status === 'paid').length)} />
-        <View style={{ marginTop: 14 }}>
-          <Button title="Pay course fee" variant="accent" onPress={payFee} loading={busy} />
-        </View>
+        <Row label="Payments made" value={payments ? String(payments.filter((p) => p.status === 'paid').length) : '…'} />
+        <View style={{ marginTop: 14 }}><Button title="Pay course fee" variant="accent" onPress={payFee} loading={busy} /></View>
       </Card>
-      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18, marginVertical: 8 }}>History</Text>
-      {payments.length === 0 ? <Text style={{ color: colors.muted }}>No payments yet.</Text> : null}
-      {payments.map((p) => (
+      <SectionTitle>History</SectionTitle>
+      {payments === null ? <Skeleton lines={2} /> : payments.length === 0 ? <Text style={{ color: colors.muted }}>No payments yet.</Text> : null}
+      {(payments || []).map((p) => (
         <Card key={p.id}>
           <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{inr(p.amountInr)} · {p.courseCode}</Text>
           <Text style={{ color: colors.muted, marginTop: 2 }}>{new Date(p.createdAt).toLocaleDateString('en-IN')}</Text>
-          <View style={{ marginTop: 8, alignSelf: 'flex-start' }}><Pill tone={p.status === 'paid' ? 'good' : 'muted'}>{p.status}</Pill></View>
+          <View style={{ marginTop: 8 }}><Pill tone={p.status === 'paid' ? 'good' : 'muted'}>{p.status}</Pill></View>
         </Card>
       ))}
     </Screen>
@@ -210,38 +259,31 @@ export function FeesScreen() {
 
 /* ---------- Profile ---------- */
 export function ProfileScreen() {
-  const { user, refresh, signOut } = useAuth();
+  const { user, refresh, signOut, signIn } = useAuth();
   const [fullName, setFullName] = useState(user.fullName);
-  const [mobile, setMobile] = useState(user.mobile);
-  const [busy, setBusy] = useState(false);
+  const [mobile, setMobile] = useState(user.mobile || '');
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
+  const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
 
-  async function save() {
-    setErr('');
-    setOk('');
-    setBusy(true);
-    try {
-      await api('PATCH', '/me', { fullName, mobile });
-      await refresh();
-      setOk('Profile updated.');
-    } catch (e) {
-      setErr(e.message);
-    } finally {
-      setBusy(false);
-    }
+  async function run(name, fn) {
+    setErr(''); setOk(''); setBusy(name);
+    try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(''); }
   }
+  const save = () => run('save', async () => { await api('PATCH', '/me', { fullName, mobile }); await refresh(); setOk('Profile updated.'); });
+  const resend = () => run('verify', async () => { const r = await api('POST', '/auth/verify-email/resend'); setOk(r.message); });
+  const changePw = () => run('pw', async () => {
+    if (pw.next !== pw.confirm) throw new Error('New passwords do not match.');
+    const r = await api('POST', '/me/password', { currentPassword: pw.current, newPassword: pw.next });
+    await signIn({ ...r, user });
+    setPw({ current: '', next: '', confirm: '' });
+    setOk(r.message);
+  });
 
   function confirmLogout() {
-    // Alert.alert does nothing on web, so use the browser's confirm dialog there.
-    if (Platform.OS === 'web') {
-      if (window.confirm('Do you want to log out of the portal?')) signOut();
-      return;
-    }
-    Alert.alert('Log out', 'Do you want to log out of the portal?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: signOut }
-    ]);
+    if (Platform.OS === 'web') { if (window.confirm('Do you want to log out?')) signOut(); return; }
+    Alert.alert('Log out', 'Do you want to log out?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Log out', style: 'destructive', onPress: signOut }]);
   }
 
   return (
@@ -250,11 +292,20 @@ export function ProfileScreen() {
       <Msg type="err">{err}</Msg>
       <Msg type="ok">{ok}</Msg>
       <Card>
-        <Field label="Full name" value={fullName} onChangeText={setFullName} />
+        <Field label="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" />
         <Field label="Mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" />
         <Row label="Email" value={user.email} />
-        <Row label="Student ID" value={user.studentId || '—'} />
-        <View style={{ marginTop: 14 }}><Button title="Save changes" onPress={save} loading={busy} /></View>
+        <Row label="Email confirmed" value={user.emailVerified ? 'Yes' : 'Not yet'} />
+        {!user.isAdmin ? <Row label="Student ID" value={user.studentId || '—'} /> : null}
+        <View style={{ marginTop: 14 }}><Button title="Save changes" onPress={save} loading={busy === 'save'} /></View>
+        {!user.emailVerified ? <Button title="Resend confirmation email" variant="ghost" onPress={resend} loading={busy === 'verify'} style={{ marginTop: 10 }} /> : null}
+      </Card>
+      <SectionTitle>Change password</SectionTitle>
+      <Card>
+        <PasswordField label="Current password" value={pw.current} onChangeText={(v) => setPw((p) => ({ ...p, current: v }))} autoComplete="password" />
+        <PasswordField label="New password" value={pw.next} onChangeText={(v) => setPw((p) => ({ ...p, next: v }))} strength autoComplete="password-new" />
+        <PasswordField label="Confirm new password" value={pw.confirm} onChangeText={(v) => setPw((p) => ({ ...p, confirm: v }))} autoComplete="password-new" />
+        <Button title="Change password" onPress={changePw} loading={busy === 'pw'} disabled={!pw.current || !pw.next} />
       </Card>
       <Button title="Log out" variant="ghost" onPress={confirmLogout} />
     </Screen>

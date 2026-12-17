@@ -1,51 +1,57 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, session } from './api';
+import { api, logout, session } from './api';
 
 const AuthContext = createContext(null);
 
+// Fast start: the last known profile is shown immediately from secure storage,
+// and the server check runs in the background. No blank screen while a sleeping
+// server wakes up; if the session turns out to have ended, the app returns to login.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
+    session.onEnded(() => setUser(null));
     (async () => {
+      const { hasSession, profile } = await session.load().catch(() => ({ hasSession: false, profile: null }));
+      if (hasSession && profile) setUser(profile);
+      setReady(true);
+      if (!hasSession) return;
       try {
-        await session.load();
-        if (session.token) {
-          const data = await api('GET', '/me');
-          setUser(data.user);
-        }
-      } catch {
-        await session.clear();
-      } finally {
-        setReady(true);
+        const data = await api('GET', '/me');
+        setUser(data.user);
+        setOffline(false);
+        session.saveProfile(data.user).catch(() => {});
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) setUser(null);
+        else setOffline(true); // keep the cached profile; screens retry on their own
       }
     })();
   }, []);
 
-  const signIn = useCallback(async (token, nextUser) => {
-    await session.save(token);
-    setUser(nextUser);
+  const signIn = useCallback(async (data) => {
+    await session.save(data, data.user);
+    setUser(data.user);
   }, []);
 
   const signOut = useCallback(async () => {
-    await session.clear();
+    await logout();
     setUser(null);
   }, []);
 
   const refresh = useCallback(async () => {
     const data = await api('GET', '/me');
     setUser(data.user);
+    session.saveProfile(data.user).catch(() => {});
     return data.user;
   }, []);
 
-  const value = useMemo(() => ({ user, ready, signIn, signOut, refresh }), [user, ready, signIn, signOut, refresh]);
+  const value = useMemo(() => ({ user, ready, offline, signIn, signOut, refresh, setUser }), [user, ready, offline, signIn, signOut, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth() {
-  return useContext(AuthContext);
-}
+export const useAuth = () => useContext(AuthContext);
 
 // Only decides which screens to show. The server checks every admin request itself.
 export const isAdmin = (user) => Boolean(user && user.isAdmin === true);

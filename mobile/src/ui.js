@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 export const colors = {
@@ -116,6 +116,73 @@ export function Row({ label, value }) {
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
     </View>
+  );
+}
+
+/** Password input with a Show/Hide toggle and an optional strength meter. */
+export function PasswordField({ label, value, onChangeText, strength = false, hint, ...props }) {
+  const [show, setShow] = useState(false);
+  const s = passwordStrength(value || '');
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <TextInput style={[styles.input, { flex: 1 }]} value={value} onChangeText={onChangeText} secureTextEntry={!show}
+          autoCapitalize="none" autoCorrect={false} placeholderTextColor="#7A8D8B" {...props} />
+        <Pressable onPress={() => setShow(!show)} accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'}
+          style={{ paddingHorizontal: 12, paddingVertical: 11, borderRadius: 8, borderWidth: 1, borderColor: colors.brand }} hitSlop={8}>
+          <Text style={{ color: colors.brand, fontWeight: '700' }}>{show ? 'Hide' : 'Show'}</Text>
+        </Pressable>
+      </View>
+      {strength && value ? (
+        <View style={{ marginTop: 8 }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' }}>
+            <View style={{ height: 6, width: `${(s.score / 5) * 100}%`, backgroundColor: s.color }} />
+          </View>
+          <Text style={[styles.hint, { color: s.color }]}>Strength: {s.label}</Text>
+        </View>
+      ) : hint ? <Text style={styles.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+export function passwordStrength(p) {
+  let score = 0;
+  if (p.length >= 8) score++;
+  if (p.length >= 12) score++;
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) score++;
+  if (/\d/.test(p)) score++;
+  if (/[^A-Za-z0-9]/.test(p)) score++;
+  const label = ['Too short', 'Weak', 'Fair', 'Fair', 'Strong', 'Very strong'][score];
+  const color = score <= 1 ? colors.bad : score <= 3 ? '#B54708' : colors.good;
+  return { score, label, color };
+}
+
+/** Grey placeholder blocks shown while data loads, instead of a blank screen. */
+export const Skeleton = memo(function Skeleton({ lines = 3, height = 14 }) {
+  return (
+    <View style={[styles.card, { gap: 10 }]} accessibilityLabel="Loading">
+      {Array.from({ length: lines }, (_, i) => (
+        <View key={i} style={{ height, borderRadius: 6, backgroundColor: '#E8EEED', width: i === lines - 1 ? '60%' : '100%' }} />
+      ))}
+    </View>
+  );
+});
+
+export function SectionTitle({ children, right }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 8 }}>
+      <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 18 }}>{children}</Text>
+      {right || null}
+    </View>
+  );
+}
+
+export function LinkButton({ title, onPress, color = colors.brand }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={10} style={{ paddingVertical: 6 }}>
+      <Text style={{ color, fontWeight: '700' }}>{title}</Text>
+    </Pressable>
   );
 }
 
