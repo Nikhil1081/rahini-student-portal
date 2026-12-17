@@ -7,17 +7,27 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.mjs"
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "check": "node --check src/server.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "argon2": "^0.41.1",
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "express-rate-limit": "^7.4.1",
+    "helmet": "^8.3.1",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.10.1",
+    "pdfkit": "^0.15.2",
     "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "smtp-server": "^3.22.0"
   }
 }
