@@ -4,3 +4,4 @@ node_modules/
 .DS_Store
 mobile/android/
 mobile/ios/
+mobile/dist/
