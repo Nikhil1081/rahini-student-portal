@@ -80,14 +80,13 @@ function MainTabs({ admin }) {
 // Shown to students while the college has paused the service. No data is lost;
 // everything returns as soon as the service is resumed.
 function PausedScreen() {
-  const { paused, refresh, signOut } = useAuth();
+  const { paused, refresh } = useAuth();
   const [busy, setBusy] = React.useState(false);
   return (
     <Screen>
       <Title eyebrow="Rahini Paramedical College">Service paused</Title>
       <Card><Text style={{ color: colors.text, fontSize: 16, lineHeight: 24 }}>{paused}</Text></Card>
       <Button title="Try again" loading={busy} onPress={async () => { setBusy(true); try { await refresh(); } catch { /* still paused */ } finally { setBusy(false); } }} />
-      <Button title="Log out" variant="ghost" style={{ marginTop: 10 }} onPress={signOut} />
     </Screen>
   );
 }

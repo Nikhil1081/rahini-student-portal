@@ -23,7 +23,8 @@ export const config = {
 
   jwtSecret: env.JWT_SECRET,
   accessTokenMinutes: int(env.ACCESS_TOKEN_MINUTES, 15),
-  refreshTokenDays: int(env.REFRESH_TOKEN_DAYS, 30),
+  // Students stay signed in: the session renews on every use, valid this many days after the last use.
+  refreshTokenDays: int(env.REFRESH_TOKEN_DAYS, 365),
   adminRefreshTokenDays: int(env.ADMIN_REFRESH_TOKEN_DAYS, 1),
 
   // AES-256-GCM key for personal data at rest (32 bytes, base64), and a separate

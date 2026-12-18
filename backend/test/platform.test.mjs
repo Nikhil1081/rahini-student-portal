@@ -228,6 +228,16 @@ test('sessions: refresh rotates; a stolen old refresh token ends the session fam
   S.A.access = login.data.accessToken; S.A.refresh = login.data.refreshToken;
 });
 
+test('sessions: a student stays signed in; each renewal extends the session', async () => {
+  const p = person('Stay');
+  const r = await call('POST', '/api/auth/register', { body: p });
+  await sys("update auth_sessions set expires_at = now() + interval '2 days' where user_id = $1", [r.data.user.id]);
+  const renewed = await call('POST', '/api/auth/refresh', { body: { refreshToken: r.data.refreshToken } });
+  assert.equal(renewed.status, 200);
+  const days = (new Date(renewed.data.refreshExpiresAt) - Date.now()) / 86400000;
+  assert.ok(days > 360, `renewed for ${days.toFixed(0)} days`);
+});
+
 test('login: same answer for unknown email and wrong password; lockout after 5 failures', async () => {
   const wrong = await call('POST', '/api/auth/login', { body: { email: S.B.email, password: 'Wrong12345' } });
   const unknown = await call('POST', '/api/auth/login', { body: { email: 'nobody@example.com', password: 'Wrong12345' } });

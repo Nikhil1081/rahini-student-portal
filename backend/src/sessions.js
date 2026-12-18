@@ -73,15 +73,19 @@ export async function refreshSession(refreshToken, meta = {}) {
     if (s.status !== 'active') return { error: 'suspended' };
     const user = { id: s.user_id, role: s.role, email: s.email, token_version: s.token_version };
     const next = randomToken(32);
+    // Students: sliding expiry, so a student who uses the app stays signed in.
+    // Administrator: fixed expiry from sign-in (signs in again every day).
     const ins = await q(
       `insert into auth_sessions (user_id, family_id, token_hash, expires_at, ip, user_agent)
-       values ($1, $2, $3, $4, $5, $6) returning id`,
-      [s.user_id, s.family_id, sha256(next), s.expires_at, meta.ip || null, String(meta.userAgent || '').slice(0, 300)]
+       values ($1, $2, $3, case when $7::boolean then $4::timestamptz else now() + make_interval(days => $8) end, $5, $6)
+       returning id, expires_at`,
+      [s.user_id, s.family_id, sha256(next), s.expires_at, meta.ip || null, String(meta.userAgent || '').slice(0, 300),
+        isAdminRow(user), config.refreshTokenDays]
     );
     await q('update auth_sessions set rotated_at = now(), last_used_at = now() where id = $1', [s.id]);
     return {
       user,
-      session: { accessToken: signAccessToken(user, ins.rows[0].id), refreshToken: next, expiresIn: config.accessTokenMinutes * 60, refreshExpiresAt: s.expires_at }
+      session: { accessToken: signAccessToken(user, ins.rows[0].id), refreshToken: next, expiresIn: config.accessTokenMinutes * 60, refreshExpiresAt: ins.rows[0].expires_at }
     };
   });
 }
