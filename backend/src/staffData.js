@@ -150,7 +150,9 @@ export function referredWhere(f, params) {
   const s = searchClause(f.q, params,
     ['n.full_name', 'n.email', 'n.student_id', 'rr.code_used', 'r.full_name', 'r.student_id', 'r.email'], ['n.mobile_bidx', 'r.mobile_bidx']);
   if (s) where.push(s);
-  if (f.referrerId && UUID_RE.test(f.referrerId)) { params.push(f.referrerId); where.push(`rr.referrer_id = $${params.length}`); }
+  // One referrer, or several separated by commas (Names list with checkboxes).
+  const refIds = String(f.referrerId || '').split(',').map((x) => x.trim()).filter((x) => UUID_RE.test(x)).slice(0, 200);
+  if (refIds.length) { params.push(refIds); where.push(`rr.referrer_id = any($${params.length}::uuid[])`); }
   if (f.course) { params.push(str(f.course, 20)); where.push(`rr.interested_course_id = $${params.length}`); }
   const leads = String(f.leadStatus || '').split(',').filter((x) => LEAD_STATUSES[x]);
   if (leads.length) { params.push(leads); where.push(`rr.lead_status = any($${params.length})`); }
@@ -169,7 +171,7 @@ export function referredWhere(f, params) {
 
 export const REFERRED_SQL = (where, order, tail) => `
   select rr.id, rr.code_used, rr.created_at, rr.enquiry_at, rr.follow_up_date::text as follow_up_date, rr.admission_status,
-         rr.admission_confirmed_at, rr.counsellor_remarks, rr.updated_at, rr.lead_status, rr.preferred_department, rr.is_demo, rr.status as referral_status,
+         rr.admission_confirmed_at, rr.counsellor_remarks, rr.updated_at, rr.lead_status, rr.owner_remarks, rr.preferred_department, rr.is_demo, rr.status as referral_status,
          ic.code as course_code, ic.name as course_name, rr.interested_course_id,
          n.id as new_id, n.student_id as new_student_id, n.full_name as new_name, n.email as new_email, n.mobile_enc as new_mobile, n.created_at as new_created,
          r.id as ref_id, r.student_id as ref_student_id, r.full_name as ref_name, r.email as ref_email, r.mobile_enc as ref_mobile,
@@ -211,6 +213,7 @@ export function mapReferred(r, i, offset = 0) {
     admissionStatusLabel: ADMISSION_STATUSES[r.admission_status],
     admissionConfirmedAt: r.admission_confirmed_at,
     remarks: r.counsellor_remarks || '',
+    ownerRemarks: r.owner_remarks || '',
     leadStatus: r.lead_status,
     leadStatusLabel: LEAD_STATUSES[r.lead_status] || 'Interested',
     updatedAt: r.updated_at,

@@ -298,7 +298,7 @@ test('admission updates sync to both tables, the dashboard and live reports; aud
 });
 
 test('final referral report: edit, autosave, conflicts, review, approval, finalize, immutable snapshot, reopen, versions, restore', async () => {
-  const c = await call('POST', '/api/staff/reports', { token: S.owner, body: { title: 'Owner review', range: 'this_year', dataScope: 'demo' } });
+  const c = await call('POST', '/api/staff/reports', { token: S.owner, body: { title: 'Owner review', range: 'custom', periodFrom: '2000-01-01', periodTo: istDay(), dataScope: 'demo' } });
   assert.equal(c.status, 201, c.text);
   assert.match(c.data.reportNo, /^RPT-\d{4}-\d{4}$/);
   S.report = c.data;
@@ -394,7 +394,7 @@ test('exports: PDF, Excel, CSV and print, with demo watermark; single-use links;
   const ltext = (await call('GET', local(lc.data.url).replace(base, ''))).text;
   assert.match(ltext, /LEAD GENERATION REPORT/);
   assert.match(ltext, new RegExp(`Referred by: ${one.name}`));
-  assert.match(ltext, /SL NO,LEAD NAME,EMAIL ID,MOBILE NO,COURSE INTERESTED,REMARKS,STATUS/);
+  assert.match(ltext, /SL NO,LEAD NAME,EMAIL ID,MOBILE NO,COURSE INTERESTED,REMARKS,OWNER REMARKS,STATUS/);
   assert.equal(ltext.split('\r\n').filter((l) => /^\d+,/.test(l)).length, 10, '10 leads for this referrer');
   // The owner sets each lead's status; it shows in the report and is audited.
   const firstLead = (await call('GET', `/api/staff/referred-students?data=all&referrerId=${one.id}&pageSize=1`, { token: S.owner })).data.items[0];
@@ -406,8 +406,18 @@ test('exports: PDF, Excel, CSV and print, with demo watermark; single-use links;
   assert.equal((await call('PATCH', `/api/staff/referred-students/${firstLead.id}`, { token: S.student.token, body: { leadStatus: 'not_registered' } })).status, 403);
   assert.equal((await call('GET', `/api/staff/referred-students?data=all&leadStatus=registered`, { token: S.owner })).data.total, 1);
   assert.equal((await sys("select count(*)::int as n from audit_log where action = 'lead_status_changed' and details->>'to' = 'registered'")).rows[0].n, 1);
+  // Owner remarks are saved on the lead and exported.
+  const or = await call('PATCH', `/api/staff/referred-students/${firstLead.id}`, { token: S.owner, body: { ownerRemarks: 'Called twice, joining in June' } });
+  assert.equal(or.data.ownerRemarks, 'Called twice, joining in June');
+  // Several referrers at once (Names checkboxes).
+  const two = refs.data.items.slice(0, 2).map((r) => r.id).join(',');
+  assert.equal((await call('GET', `/api/staff/referred-students?data=all&referrerId=${two}&pageSize=1`, { token: S.owner })).data.total, 20);
+  const lc3 = await call('POST', '/api/staff/export-link', { token: S.owner, body: { table: 'leads', format: 'csv', filters: { data: 'all', referrerId: two } } });
+  const t3 = (await call('GET', local(lc3.data.url).replace(base, ''))).text;
+  assert.equal(t3.split('\r\n').filter((l) => /^\d+,/.test(l)).length, 20);
+  assert.match(t3, new RegExp(`Referred by: [^\\r\\n]*${refs.data.items[1].name}`));
   const lc2 = await call('POST', '/api/staff/export-link', { token: S.owner, body: { table: 'leads', format: 'csv', filters: { data: 'all', referrerId: one.id } } });
-  assert.match((await call('GET', local(lc2.data.url).replace(base, ''))).text, /,Registered\r?\n/);
+  assert.match((await call('GET', local(lc2.data.url).replace(base, ''))).text, /"Called twice, joining in June",Registered/);
   const lx = await call('POST', '/api/staff/export-link', { token: S.owner, body: { table: 'leads', format: 'xlsx', filters: { data: 'all', range: 'custom', from: istDay(), to: istDay() } } });
   const xr = await call('GET', local(lx.data.url).replace(base, ''));
   assert.equal(xr.status, 200);

@@ -15,9 +15,9 @@ export const colors = {
   bad: '#B42318'
 };
 
-export function Screen({ children, refreshControl }) {
+export function Screen({ children, refreshControl, wide = false }) {
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={refreshControl} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, wide && { maxWidth: 1480 }]} refreshControl={refreshControl} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );

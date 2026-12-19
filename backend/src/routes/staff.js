@@ -47,7 +47,7 @@ staff.get('/permissions', (req, res) => res.json({
 
 function filtersFrom(src) {
   const keys = ['data', 'q', 'course', 'status', 'year', 'hasReferrals', 'referrerId', 'admission', 'leadStatus', 'followup', 'dateField', 'range', 'from', 'to', 'sort', 'dir', 'id'];
-  return Object.fromEntries(keys.filter((k) => src?.[k] !== undefined && src[k] !== '').map((k) => [k, str(src[k], 300)]));
+  return Object.fromEntries(keys.filter((k) => src?.[k] !== undefined && src[k] !== '').map((k) => [k, str(src[k], k === 'referrerId' ? 7600 : 300)]));
 }
 const scopeInfo = (f) => { const s = scopeOf(f.data); return { scope: s, demoIncluded: s !== 'real' }; };
 
@@ -112,13 +112,14 @@ staff.patch('/referred-students/:id', wrap(async (req, res) => {
     set.follow_up_date = b.followUpDate;
   }
   if (b.remarks !== undefined) set.counsellor_remarks = str(b.remarks, 1000) || null;
+  if (b.ownerRemarks !== undefined) set.owner_remarks = str(b.ownerRemarks, 1000) || null;
   if (b.leadStatus !== undefined) {
     if (!LEAD_STATUSES[b.leadStatus]) return bad(res, 'Choose Interested, Not Interested, Registered or Not Registered.');
     set.lead_status = b.leadStatus;
   }
   if (!Object.keys(set).length) return bad(res, 'Nothing to change.');
   const out = await asUser(req, async (q) => {
-    const before = (await q(`select id, admission_status, follow_up_date::text as follow_up_date, counsellor_remarks, lead_status, is_demo from referral_registrations where id = $1 for update`, [req.params.id])).rows[0];
+    const before = (await q(`select id, admission_status, follow_up_date::text as follow_up_date, counsellor_remarks, owner_remarks, lead_status, is_demo from referral_registrations where id = $1 for update`, [req.params.id])).rows[0];
     if (!before) return null;
     const cols = Object.keys(set);
     const vals = Object.values(set);
@@ -175,7 +176,7 @@ const TABLE_EXPORTS = {
   leads: {
     title: 'LEAD GENERATION REPORT', sort: REFERRED_SORT, def: 'referral', sql: REFERRED_SQL, where: referredWhere, map: mapReferred,
     columns: [['serial', 'SL NO', 6], ['name', 'LEAD NAME', 20], ['email', 'EMAIL ID', 28], ['phone', 'MOBILE NO', 15],
-      ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 34], ['leadStatusLabel', 'STATUS', 16]]
+      ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 30], ['ownerRemarks', 'OWNER REMARKS', 30], ['leadStatusLabel', 'STATUS', 16]]
   },
   existing: {
     title: 'Existing Rahini College students', sort: EXISTING_SORT, def: 'registered', sql: EXISTING_SQL, where: existingWhere, map: mapExisting,
@@ -222,7 +223,9 @@ async function sendTableExport(res, { table, format, filters, user, ip }) {
   const range = resolveRange(filters?.range, filters?.from, filters?.to);
   let title = spec.title;
   if (filters?.referrerId && items[0] && table !== 'leads') title = `Referral report: ${items[0].referredBy} (${items[0].referrerStudentId})`;
-  const who = filters?.referrerId ? (items[0] ? `${items[0].referredBy} (${items[0].referrerStudentId})` : 'Selected referrer') : 'All';
+  const names = [...new Set(items.map((x) => x.referredBy))];
+  const who = !filters?.referrerId ? 'All' : !names.length ? 'Selected students'
+    : names.length <= 5 ? names.join(', ') : `${names.slice(0, 5).join(', ')} and ${names.length - 5} more`;
   const headerLines = table === 'leads' ? [`${config.collegeName} - LEAD GENERATION REPORT`, `Referred by: ${who}`,
     `Start date: ${range ? fmtDate(range.from) : 'All'}    End date: ${range ? fmtDate(range.to) : 'All'}`, `Generated: ${fmtDateTime(new Date())} IST    Leads: ${items.length}`] : null;
   const subtitle = `${config.collegeName} · exported ${fmtDateTime(new Date())} IST · ${items.length} rows${range ? ` · ${fmtDate(range.from)} to ${fmtDate(range.to)}` : ''} · confidential`;

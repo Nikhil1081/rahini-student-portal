@@ -10,16 +10,49 @@ import { CalendarModal, Chip, ChipRow, fmtDate, openLink } from './common';
 
 const SCOPE = 'all'; // real and demo records together; the server keeps them apart when needed
 const COLS = [
-  { key: 'serial', label: 'SL NO', width: 64 },
-  { key: 'name', label: 'LEAD NAME', width: 160 },
-  { key: 'email', label: 'EMAIL ID', width: 230 },
-  { key: 'phone', label: 'MOBILE NO', width: 130 },
-  { key: 'interestedCourse', label: 'COURSE INTERESTED', width: 190 },
-  { key: 'remarks', label: 'REMARKS', width: 200 },
-  { key: 'leadStatus', label: 'STATUS', width: 170 }
+  { key: 'serial', label: 'SL NO', width: 52 },
+  { key: 'name', label: 'LEAD NAME', width: 150 },
+  { key: 'email', label: 'EMAIL ID', width: 215 },
+  { key: 'phone', label: 'MOBILE NO', width: 122 },
+  { key: 'interestedCourse', label: 'COURSE INTERESTED', width: 170 },
+  { key: 'remarks', label: 'REMARKS', width: 180 },
+  { key: 'ownerRemarks', label: 'OWNER REMARKS', width: 200 },
+  { key: 'leadStatus', label: 'STATUS', width: 158 }
 ];
 const STATUSES = [['interested', 'Interested'], ['not_interested', 'Not Interested'], ['registered', 'Registered'], ['not_registered', 'Not Registered']];
 const tone = (s) => (s === 'registered' ? colors.good : s === 'not_interested' || s === 'not_registered' ? colors.bad : colors.brandInk);
+
+/** OWNER REMARKS: type and it saves by itself (after a pause, or when leaving the box). */
+function RemarksCell({ row, onSaved }) {
+  const [text, setText] = useState(row.ownerRemarks || '');
+  const [state, setState] = useState('');
+  const saved = useRef(row.ownerRemarks || '');
+  const timer = useRef(null);
+  useEffect(() => { setText(row.ownerRemarks || ''); saved.current = row.ownerRemarks || ''; }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function save(value) {
+    clearTimeout(timer.current);
+    if (value === saved.current) return;
+    setState('Saving…');
+    try {
+      const u = await api('PATCH', `/staff/referred-students/${row.id}`, { ownerRemarks: value });
+      saved.current = u.ownerRemarks || '';
+      onSaved(u);
+      setState('Saved ✓');
+      setTimeout(() => setState(''), 2000);
+    } catch (e) { setState(e.message); }
+  }
+  return (
+    <View style={{ width: 200, padding: 6 }}>
+      <TextInput value={text} multiline maxLength={1000} placeholder="Add remarks" placeholderTextColor={colors.muted}
+        accessibilityLabel={`Owner remarks for ${row.name}`}
+        onChangeText={(v) => { setText(v); setState(''); clearTimeout(timer.current); timer.current = setTimeout(() => save(v), 1500); }}
+        onBlur={() => save(text)}
+        style={{ borderWidth: 1, borderColor: '#8AA4A1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, minHeight: 38, color: colors.text, fontSize: 13, backgroundColor: '#FFF', textAlignVertical: 'top' }} />
+      {state ? <Text style={{ fontSize: 11, color: state.startsWith('Sav') ? colors.good : colors.bad, marginTop: 2 }}>{state}</Text> : null}
+    </View>
+  );
+}
 
 /** The STATUS cell: a drop-down list of values, saved straight to the record. */
 function StatusCell({ row, onSaved }) {
@@ -33,7 +66,7 @@ function StatusCell({ row, onSaved }) {
     try { onSaved(await api('PATCH', `/staff/referred-students/${row.id}`, { leadStatus: value })); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
-    <View style={{ width: 170, padding: 6 }}>
+    <View style={{ width: 158, padding: 6 }}>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Status for ${row.name}`}
         style={{ borderWidth: 1, borderColor: tone(row.leadStatus), borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF' }}>
         <Text style={{ color: tone(row.leadStatus), fontWeight: '700', fontSize: 13 }}>{busy ? 'Saving…' : row.leadStatusLabel || 'Interested'}</Text>
@@ -73,28 +106,48 @@ function Box({ label, value, onPress, onClear }) {
   );
 }
 
-function NamePicker({ open, items, onClose, onPick }) {
+/** NAMES: tick one or more students who referred leads, or ALL. */
+function NamePicker({ open, items, selected, onClose, onApply }) {
   const [q, setQ] = useState('');
+  const [ticked, setTicked] = useState(new Set());
+  useEffect(() => { if (open) { setTicked(new Set(selected.map((r) => r.id))); setQ(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => (items || []).filter((r) => `${r.name} ${r.studentId || ''}`.toLowerCase().includes(q.trim().toLowerCase())), [items, q]);
+  const toggle = (id) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allTicked = ticked.size === 0;
+  const Box = ({ on }) => (
+    <View style={{ width: 22, height: 22, borderRadius: 5, borderWidth: 2, borderColor: on ? colors.brand : '#8AA4A1', backgroundColor: on ? colors.brand : '#FFF', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+      {on ? <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 14, lineHeight: 16 }}>✓</Text> : null}
+    </View>
+  );
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 20 }}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: '#FFF', borderRadius: 16, padding: 16, maxWidth: 460, width: '100%', alignSelf: 'center', maxHeight: '85%' }}>
-          <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 17, marginBottom: 8 }}>Referred by</Text>
+        <Pressable onPress={() => {}} style={{ backgroundColor: '#FFF', borderRadius: 16, padding: 16, maxWidth: 480, width: '100%', alignSelf: 'center', maxHeight: '88%' }}>
+          <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 17, marginBottom: 8 }}>Names (referred by)</Text>
           <TextInput value={q} onChangeText={setQ} placeholder="Search name or student ID" autoCapitalize="none"
             style={{ borderWidth: 1, borderColor: '#8AA4A1', borderRadius: 8, padding: 10, marginBottom: 8, color: colors.text }} />
-          <ScrollView>
-            <Pressable onPress={() => { onPick(null); onClose(); }} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-              <Text style={{ color: colors.brand, fontWeight: '800' }}>ALL</Text>
+          <ScrollView style={{ maxHeight: 420 }}>
+            <Pressable onPress={() => setTicked(new Set())} accessibilityRole="checkbox" accessibilityState={{ checked: allTicked }}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+              <Box on={allTicked} /><Text style={{ color: colors.brand, fontWeight: '800' }}>ALL</Text>
             </Pressable>
             {list.map((r) => (
-              <Pressable key={r.id} onPress={() => { onPick(r); onClose(); }} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-                <Text style={{ color: colors.text, fontWeight: '600' }}>{r.name}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{r.studentId || ''} · {r.leads} lead{r.leads === 1 ? '' : 's'}</Text>
+              <Pressable key={r.id} onPress={() => toggle(r.id)} accessibilityRole="checkbox" accessibilityState={{ checked: ticked.has(r.id) }}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+                <Box on={ticked.has(r.id)} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: '600' }}>{r.name}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{r.studentId || ''} · {r.leads} lead{r.leads === 1 ? '' : 's'}</Text>
+                </View>
               </Pressable>
             ))}
             {items && !list.length ? <Text style={{ color: colors.muted, padding: 8 }}>No match.</Text> : null}
           </ScrollView>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 12, gap: 8 }}>
+            <Chip label={`Apply${ticked.size ? ` (${ticked.size} selected)` : ' (ALL)'}`} active onPress={() => { onApply((items || []).filter((r) => ticked.has(r.id))); onClose(); }} />
+            <Chip label="Clear" active={false} tone="bad" onPress={() => setTicked(new Set())} />
+            <Chip label="Cancel" active={false} onPress={onClose} />
+          </View>
         </Pressable>
       </Pressable>
     </Modal>
@@ -103,7 +156,7 @@ function NamePicker({ open, items, onClose, onPick }) {
 
 export function LeadReportScreen() {
   const [refs, setRefs] = useState(null);
-  const [who, setWho] = useState(null);
+  const [who, setWho] = useState([]); // selected referrers; empty = ALL
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [cal, setCal] = useState('');
@@ -118,7 +171,7 @@ export function LeadReportScreen() {
 
   const filters = useMemo(() => ({
     data: SCOPE, sort: 'referral', dir: 'asc',
-    ...(who ? { referrerId: who.id } : {}),
+    ...(who.length ? { referrerId: who.map((r) => r.id).join(',') } : {}),
     ...(from || to ? { range: 'custom', from: from || '', to: to || '' } : {})
   }), [who, from, to]);
 
@@ -140,10 +193,10 @@ export function LeadReportScreen() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const width = COLS.reduce((a, c) => a + c.width, 0);
   return (
-    <Screen>
+    <Screen wide>
       <Title eyebrow="Final referral report · Table 3">LEAD GENERATION REPORT</Title>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 4 }}>
-        <Box label="NAMES" value={who ? who.name : 'ALL'} onPress={() => setPicker(true)} onClear={who ? () => setWho(null) : null} />
+        <Box label="NAMES" value={!who.length ? 'ALL' : who.length === 1 ? who[0].name : `${who.length} students selected`} onPress={() => setPicker(true)} onClear={who.length ? () => setWho([]) : null} />
         <Box label="START DATE" value={from ? fmtDate(from) : 'Choose…'} onPress={() => setCal('from')} onClear={from ? () => setFrom('') : null} />
         <Box label="END DATE" value={to ? fmtDate(to) : 'Choose…'} onPress={() => setCal('to')} onClear={to ? () => setTo('') : null} />
         <View style={{ marginBottom: 10 }}>
@@ -156,7 +209,7 @@ export function LeadReportScreen() {
       </View>
       <Msg type="err">{err}</Msg>
       <Text style={{ color: colors.muted, marginBottom: 8 }}>
-        {data ? `${data.total} lead${data.total === 1 ? '' : 's'}` : ''}{who ? ` referred by ${who.name}` : ''}{from || to ? ` · ${from ? fmtDate(from) : 'start'} to ${to ? fmtDate(to) : 'today'}` : ''}
+        {data ? `${data.total} lead${data.total === 1 ? '' : 's'}` : ''}{who.length ? ` referred by ${who.length === 1 ? who[0].name : `${who.length} selected students`}` : ''}{from || to ? ` · ${from ? fmtDate(from) : 'start'} to ${to ? fmtDate(to) : 'today'}` : ''}
       </Text>
       {data === null ? <Skeleton lines={6} /> : (
         <ScrollView horizontal style={{ marginBottom: 10 }}>
@@ -169,6 +222,8 @@ export function LeadReportScreen() {
               <View key={r.id} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: i % 2 ? '#FBFAF7' : '#FFF' }}>
                 {COLS.map((c) => (c.key === 'leadStatus'
                   ? <StatusCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.id === u.id ? { ...x, leadStatus: u.leadStatus, leadStatusLabel: u.leadStatusLabel } : x)) }))} />
+                  : c.key === 'ownerRemarks'
+                  ? <RemarksCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.id === u.id ? { ...x, ownerRemarks: u.ownerRemarks } : x)) }))} />
                   : <Text key={c.key} selectable numberOfLines={3} style={{ width: c.width, padding: 8, color: colors.text, fontSize: 13 }}>{String(r[c.key] ?? '') || '—'}</Text>))}
               </View>
             ))}
@@ -182,7 +237,7 @@ export function LeadReportScreen() {
           <Chip label="Next ›" active={false} onPress={() => setPage((p) => Math.min(pages, p + 1))} />
         </View>
       ) : null}
-      <NamePicker open={picker} items={refs} onClose={() => setPicker(false)} onPick={setWho} />
+      <NamePicker open={picker} items={refs} selected={who} onClose={() => setPicker(false)} onApply={setWho} />
       <CalendarModal visible={cal === 'from'} initial={from || undefined} onClose={() => setCal('')} onPick={(d) => setFrom(d)} />
       <CalendarModal visible={cal === 'to'} initial={to || undefined} onClose={() => setCal('')} onPick={(d) => setTo(d)} />
     </Screen>
