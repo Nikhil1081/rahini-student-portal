@@ -20,6 +20,7 @@ import { encrypt } from '../crypto.js';
 import { isAdminRow, isOwnerRow, roleOf } from '../sessions.js';
 import { RANGES, fmtDate, fmtDateTime, istDay, resolveRange } from '../dates.js';
 import { toCsv, toPdf, toXlsx } from '../exporters.js';
+import { LEADS_SQL, LEAD_SORT, leadsWhere, mapLead } from '../leads.js';
 import { WATERMARK, reportCsv, reportHtml, reportPdf, reportView, reportXlsx } from '../reportExport.js';
 import {
   ADMISSION_STATUSES, DEFINITIONS, LEAD_STATUSES, EXISTING_SORT, EXISTING_SQL, REFERRED_SORT, REFERRED_SQL, dashboard, existingWhere, mapExisting,
@@ -165,16 +166,71 @@ staff.get('/referrers', wrap(async (req, res) => {
   const scope = scopeOf(req.query.data);
   const { rows } = await asUser(req, (q) => q(
     `select r.id, r.full_name, r.student_id, count(*)::int as leads
-     from referral_registrations rr join users r on r.id = rr.referrer_id
-     where ${scope === 'demo' ? 'rr.is_demo' : scope === 'all' ? 'true' : 'not rr.is_demo'}
+     from (select referrer_id, is_demo from referral_registrations
+           union all select referrer_id, false from referrals where registered_user_id is null) x
+     join users r on r.id = x.referrer_id
+     where ${scope === 'demo' ? '(x.is_demo or r.is_demo)' : scope === 'all' ? 'true' : 'not (x.is_demo or r.is_demo)'}
      group by r.id order by lower(r.full_name)`));
   res.json({ items: rows.map((r) => ({ id: r.id, name: r.full_name, studentId: r.student_id, leads: r.leads })) });
+}));
+
+/** The Lead Generation Report rows (both sources), server-paged. */
+staff.get('/leads', wrap(async (req, res) => {
+  const f = filtersFrom(req.query);
+  const p = pageParams(req, LEAD_SORT, 'referral');
+  const params = [];
+  const where = leadsWhere(f, params);
+  params.push(p.pageSize, p.offset);
+  const { rows } = await asUser(req, (q) => q(LEADS_SQL(where, p.orderBy, `limit $${params.length - 1} offset $${params.length}`), params));
+  res.json({ ...scopeInfo(f), page: p.page, pageSize: p.pageSize, total: Number(rows[0]?.total_count || 0), items: rows.map((r, i) => mapLead(r, i, p.offset)) });
+}));
+
+/** Owner/administrator updates a lead: status, owner remarks, course interested. */
+staff.patch('/leads/:kind(reg|form)/:id', wrap(async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Lead not found.' });
+  const b = req.body || {};
+  const reg = req.params.kind === 'reg';
+  const table = reg ? 'referral_registrations' : 'referrals';
+  const cols = { status: 'lead_status', remarks: 'owner_remarks', course: reg ? 'interested_course_id' : 'course_id' };
+  const set = {};
+  if (b.leadStatus !== undefined) {
+    if (!LEAD_STATUSES[b.leadStatus]) return bad(res, 'Choose Interested, Not Interested, Registered or Not Registered.');
+    set[cols.status] = b.leadStatus;
+  }
+  if (b.ownerRemarks !== undefined) set[cols.remarks] = str(b.ownerRemarks, 1000) || null;
+  if (b.courseId !== undefined) set[cols.course] = str(b.courseId, 20);
+  if (!Object.keys(set).length) return bad(res, 'Nothing to change.');
+  const out = await asUser(req, async (q) => {
+    if (set[cols.course]) {
+      const c = await q('select id from courses where id = $1 and active', [set[cols.course]]);
+      if (!c.rows.length) return { status: 400, error: 'Choose a course.' };
+    }
+    const before = (await q(`select ${Object.values(cols).join(', ')} from ${table} where id = $1 for update`, [req.params.id])).rows[0];
+    if (!before) return { status: 404, error: 'Lead not found.' };
+    const keys = Object.keys(set);
+    await q(`update ${table} set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} where id = $1`, [req.params.id, ...Object.values(set)]);
+    const target = { targetType: reg ? 'referral_registration' : 'referral', targetId: req.params.id };
+    if (set[cols.status] && set[cols.status] !== before[cols.status]) {
+      await audit(q, { ...who(req), action: 'lead_status_changed', ...target, details: roleDetail(req, { from: before[cols.status], to: set[cols.status] }) });
+    }
+    if (set[cols.course] && set[cols.course] !== before[cols.course]) {
+      await audit(q, { ...who(req), action: 'lead_course_changed', ...target, details: roleDetail(req, { from: before[cols.course], to: set[cols.course] }) });
+    }
+    if (cols.remarks in set && set[cols.remarks] !== before[cols.remarks]) {
+      await audit(q, { ...who(req), action: 'student_record_modified', ...target, details: roleDetail(req, { fields: ['owner_remarks'] }) });
+    }
+    const params = [req.params.id, req.params.kind];
+    const row = (await q(LEADS_SQL('x.id = $1 and x.kind = $2', 'x.referral_at', ''), params)).rows[0];
+    return { lead: mapLead(row, 0) };
+  });
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  res.json(out.lead);
 }));
 
 const TABLE_EXPORTS = {
   // FINAL REFERRAL REPORT: Lead Generation Report (Table 3).
   leads: {
-    title: 'LEAD GENERATION REPORT', sort: REFERRED_SORT, def: 'referral', sql: REFERRED_SQL, where: referredWhere, map: mapReferred,
+    title: 'LEAD GENERATION REPORT', sort: LEAD_SORT, def: 'referral', sql: LEADS_SQL, where: leadsWhere, map: mapLead,
     columns: [['serial', 'SL NO', 6], ['name', 'LEAD NAME', 20], ['email', 'EMAIL ID', 28], ['phone', 'MOBILE NO', 15],
       ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 30], ['ownerRemarks', 'OWNER REMARKS', 30], ['leadStatusLabel', 'STATUS', 16]]
   },
@@ -208,7 +264,7 @@ function formatRow(row, columns) {
 async function sendTableExport(res, { table, format, filters, user, ip }) {
   const spec = TABLE_EXPORTS[table];
   if (!spec || !['csv', 'xlsx', 'pdf'].includes(format)) return res.status(404).json({ error: 'Not found.' });
-  const fakeReq = { query: filters || {} };
+  const fakeReq = { query: table === 'leads' ? { sort: 'referral', dir: 'asc', ...(filters || {}) } : (filters || {}) };
   const p = pageParams(fakeReq, spec.sort, spec.def);
   const params = [];
   const where = spec.where(filters || {}, params);

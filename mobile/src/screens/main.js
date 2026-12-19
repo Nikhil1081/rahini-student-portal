@@ -76,7 +76,14 @@ export function HomeScreen({ navigation }) {
         <Row label={user.isAdmin ? 'Account' : 'Student ID'} value={user.isAdmin ? 'Administrator' : user.studentId || '—'} />
         <Row label="Email" value={user.email} />
       </Card>
-      {user.isAdmin ? null : (
+      {user.isAdmin || user.referralCode ? null : (
+        <Card>
+          <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Refer a friend</Text>
+          <Text style={{ color: colors.muted, marginBottom: 12 }}>Send the details of a friend who wants to join. You can follow them in your referral report.</Text>
+          <Button title="Refer a friend" variant="accent" onPress={() => navigation.navigate('Refer')} />
+        </Card>
+      )}
+      {user.isAdmin || !user.referralCode ? null : (
         <Card>
           <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Your referral code</Text>
           <Text selectable style={{ fontSize: 26, fontWeight: '800', letterSpacing: 3, color: colors.brandInk, marginBottom: 8 }}>{user.referralCode || '—'}</Text>
@@ -116,7 +123,7 @@ export function ReferScreen() {
 
   const load = useCallback(() => {
     getCourses().then(setCourses).catch(() => {});
-    api('GET', '/referrals').then(setLeads).catch(() => setLeads([]));
+    api('GET', '/me/referral-report').then((r) => setLeads(r.items)).catch(() => setLeads([]));
     api('GET', '/me/referrals').then(setMine).catch(() => setMine({ summary: { total: 0, approved: 0, pending: 0 }, items: [] }));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -146,7 +153,7 @@ export function ReferScreen() {
   return (
     <Screen>
       <Title eyebrow="Students Corner">Refer a friend</Title>
-      <Card>
+      {user.referralCode ? <Card>
         <Text style={{ color: colors.muted }}>Your code</Text>
         <Text selectable style={{ fontSize: 22, fontWeight: '800', letterSpacing: 3, color: colors.brandInk }}>{user.referralCode}</Text>
         {mine ? (
@@ -157,7 +164,7 @@ export function ReferScreen() {
           </View>
         ) : <Skeleton lines={2} />}
         <Button title="Share my code" variant="accent" onPress={() => shareReferral(user)} style={{ marginTop: 12 }} />
-      </Card>
+      </Card> : null}
 
       <SectionTitle>Send a friend's details</SectionTitle>
       <Msg type="err">{err}</Msg>
@@ -178,6 +185,7 @@ export function ReferScreen() {
         <Button title="Send referral" onPress={submit} loading={busy} />
       </Card>
 
+      {user.referralCode ? (<>
       <SectionTitle>Friends who registered with your code</SectionTitle>
       {mine === null ? <Skeleton lines={2} /> : mine.items.length === 0 ? <Text style={{ color: colors.muted, marginBottom: 8 }}>No one yet.</Text> : null}
       {(mine?.items || []).map((r) => (
@@ -187,14 +195,17 @@ export function ReferScreen() {
           <View style={{ marginTop: 8 }}><Pill tone={r.status === 'approved' ? 'good' : r.status === 'rejected' ? 'muted' : 'soft'}>{STATUS_LABEL[r.status]}</Pill></View>
         </Card>
       ))}
+      </>) : null}
 
-      <SectionTitle>Details you sent</SectionTitle>
+      <SectionTitle>Details you sent: your referral report</SectionTitle>
+      <Text style={{ color: colors.muted, marginBottom: 8 }}>Only the friends you referred. The college updates the status.</Text>
       {leads === null ? <Skeleton lines={2} /> : leads.length === 0 ? <Text style={{ color: colors.muted }}>You have not sent any yet.</Text> : null}
-      {(leads || []).map((r) => (
-        <Card key={r.id}>
-          <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{r.friendName}</Text>
-          <Text style={{ color: colors.muted, marginTop: 2 }}>{r.courseCode} · {new Date(r.createdAt).toLocaleDateString('en-IN')}</Text>
-          <View style={{ marginTop: 8 }}><Pill tone={r.registered ? 'good' : 'soft'}>{STATUS_LABEL[r.status] || r.status}</Pill></View>
+      {(leads || []).map((r, i) => (
+        <Card key={r.key}>
+          <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{i + 1}. {r.name}</Text>
+          <Text style={{ color: colors.text, marginTop: 2 }}>{[r.email, r.phone].filter(Boolean).join(' · ') || '—'}</Text>
+          <Text style={{ color: colors.muted, marginTop: 2 }}>{r.interestedCourse || '—'} · referred {new Date(r.referralAt).toLocaleDateString('en-GB')}</Text>
+          <View style={{ marginTop: 8 }}><Pill tone={r.status === 'Registered' ? 'good' : r.status.startsWith('Not') ? 'muted' : 'soft'}>{r.status}</Pill></View>
         </Card>
       ))}
     </Screen>

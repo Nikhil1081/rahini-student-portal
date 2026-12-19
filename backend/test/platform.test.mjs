@@ -35,7 +35,7 @@ Object.assign(process.env, {
   DATA_ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'), BLIND_INDEX_KEY: crypto.randomBytes(32).toString('base64'),
   ADMIN_EMAIL, ADMIN_PASSWORD: ADMIN_PW, ADMIN_REQUIRE_MFA: 'true',
   SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.server.address().port), SMTP_SECURE: 'false', MAIL_FROM: 'Rahini <noreply@example.com>',
-  API_PUBLIC_URL: 'http://test.local', RATE_LIMIT_MULTIPLIER: '1'
+  API_PUBLIC_URL: 'http://test.local', RATE_LIMIT_MULTIPLIER: '1', REFERRAL_CODES_ENABLED: 'true'
 });
 
 const raw = new pg.Pool({ connectionString: DB, max: 3 });

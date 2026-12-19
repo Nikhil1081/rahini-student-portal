@@ -120,7 +120,7 @@ export function RegisterScreen({ navigation, route }) {
     try {
       const data = await api('POST', '/auth/register', {
         fullName: form.fullName, email: form.email, mobile: form.mobile, courseId: form.courseId,
-        password: form.password, referralCode: form.referralCode.trim()
+        password: form.password
       }, { auth: false, idempotent: true, idempotencyKey: idemKey.current });
       await signIn(data);
     } catch (e) {
@@ -141,8 +141,6 @@ export function RegisterScreen({ navigation, route }) {
         <Field label="Mobile number" value={form.mobile} onChangeText={set('mobile')} keyboardType="phone-pad" autoComplete="tel" hint="Include the country code if you are outside India." />
         <Text style={{ color: colors.text, fontWeight: '600', marginBottom: 8 }}>Diploma course</Text>
         <Choice options={courses.map((c) => ({ value: c.id, label: c.code }))} value={form.courseId} onChange={set('courseId')} />
-        <Field label="Referral code (optional)" value={form.referralCode} onChangeText={(v) => set('referralCode')(v.toUpperCase())} autoCapitalize="characters" maxLength={12}
-          hint={codeState === 'valid' ? 'Referral code found.' : codeState === 'invalid' ? 'This code was not found.' : codeState === 'checking' ? 'Checking the code…' : 'From the friend who referred you, if any.'} />
         <PasswordField label="Password" value={form.password} onChangeText={set('password')} strength autoComplete="password-new" textContentType="newPassword" />
         <PasswordField label="Confirm password" value={form.confirm} onChangeText={set('confirm')} autoComplete="password-new"
           hint={form.confirm ? (form.confirm === form.password ? 'Passwords match.' : 'Passwords do not match.') : undefined} />

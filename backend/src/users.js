@@ -24,8 +24,8 @@ export function publicUser(u, mobile = null) {
     createdAt: u.created_at,
     emailVerified: Boolean(u.email_verified_at),
     mustChangePassword: Boolean(u.must_change_password),
-    referralCode: staff ? null : u.referral_code,
-    referralLink: staff ? null : referralLink(u.referral_code),
+    referralCode: staff || !config.referralCodesEnabled ? null : u.referral_code,
+    referralLink: staff || !config.referralCodesEnabled ? null : referralLink(u.referral_code),
     mfaEnabled: staff ? Boolean(u.mfa_enabled_at) : undefined,
     mfaSetupRequired: staff ? Boolean(mfaRequired && !u.mfa_enabled_at) : undefined
   };

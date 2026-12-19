@@ -28,14 +28,14 @@ function RemarksCell({ row, onSaved }) {
   const [state, setState] = useState('');
   const saved = useRef(row.ownerRemarks || '');
   const timer = useRef(null);
-  useEffect(() => { setText(row.ownerRemarks || ''); saved.current = row.ownerRemarks || ''; }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setText(row.ownerRemarks || ''); saved.current = row.ownerRemarks || ''; }, [row.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(timer.current), []);
   async function save(value) {
     clearTimeout(timer.current);
     if (value === saved.current) return;
     setState('Saving…');
     try {
-      const u = await api('PATCH', `/staff/referred-students/${row.id}`, { ownerRemarks: value });
+      const u = await api('PATCH', `/staff/leads/${row.kind}/${row.id}`, { ownerRemarks: value });
       saved.current = u.ownerRemarks || '';
       onSaved(u);
       setState('Saved ✓');
@@ -54,6 +54,42 @@ function RemarksCell({ row, onSaved }) {
   );
 }
 
+/** COURSE INTERESTED: a drop-down of the college's courses, in case the student changes course. */
+function CourseCell({ row, courses, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function choose(id) {
+    setOpen(false);
+    if (id === row.courseId) return;
+    setBusy(true); setErr('');
+    try { onSaved(await api('PATCH', `/staff/leads/${row.kind}/${row.id}`, { courseId: id })); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <View style={{ width: 170, padding: 6 }}>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Course for ${row.name}`}
+        style={{ borderWidth: 1, borderColor: '#8AA4A1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF' }}>
+        <Text style={{ color: colors.text, fontSize: 13, flex: 1 }}>{busy ? 'Saving…' : row.interestedCourse || 'Choose…'}</Text>
+        <Text style={{ color: colors.muted, marginLeft: 4 }}>▾</Text>
+      </Pressable>
+      {err ? <Text style={{ color: colors.bad, fontSize: 11 }}>{err}</Text> : null}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#FFF', borderRadius: 14, padding: 12, maxWidth: 420, width: '100%', alignSelf: 'center' }}>
+            <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 16, padding: 6 }}>Course interested · {row.name}</Text>
+            {(courses || []).map((c) => (
+              <Pressable key={c.id} onPress={() => choose(c.id)} accessibilityRole="button"
+                style={{ paddingVertical: 12, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: c.id === row.courseId ? colors.soft : '#FFF' }}>
+                <Text style={{ color: colors.brandInk, fontWeight: '700' }}>{c.id === row.courseId ? '✓ ' : ''}{c.code} · {c.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
 /** The STATUS cell: a drop-down list of values, saved straight to the record. */
 function StatusCell({ row, onSaved }) {
   const [open, setOpen] = useState(false);
@@ -63,7 +99,7 @@ function StatusCell({ row, onSaved }) {
     setOpen(false);
     if (value === row.leadStatus) return;
     setBusy(true); setErr('');
-    try { onSaved(await api('PATCH', `/staff/referred-students/${row.id}`, { leadStatus: value })); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { onSaved(await api('PATCH', `/staff/leads/${row.kind}/${row.id}`, { leadStatus: value })); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
     <View style={{ width: 158, padding: 6 }}>
@@ -167,7 +203,9 @@ export function LeadReportScreen() {
   const [busy, setBusy] = useState('');
   const seq = useRef(0);
 
+  const [courses, setCourses] = useState([]);
   useFocusEffect(useCallback(() => { api('GET', `/staff/referrers?data=${SCOPE}`).then((r) => setRefs(r.items)).catch((e) => setErr(e.message)); }, []));
+  useEffect(() => { api('GET', '/courses').then((c) => setCourses(Array.isArray(c) ? c : c.items || [])).catch(() => {}); }, []);
 
   const filters = useMemo(() => ({
     data: SCOPE, sort: 'referral', dir: 'asc',
@@ -179,7 +217,7 @@ export function LeadReportScreen() {
   useEffect(() => {
     const my = ++seq.current;
     const qs = new URLSearchParams({ ...filters, page: String(page), pageSize: String(PAGE) }).toString();
-    api('GET', `/staff/referred-students?${qs}`)
+    api('GET', `/staff/leads?${qs}`)
       .then((d) => { if (my === seq.current) { setData(d); setErr(''); } })
       .catch((e) => { if (my === seq.current) setErr(e.message); });
   }, [filters, page]);
@@ -219,11 +257,13 @@ export function LeadReportScreen() {
             </View>
             {data.items.length === 0 ? <Text style={{ padding: 12, color: colors.muted }}>No leads for this selection.</Text> : null}
             {data.items.map((r, i) => (
-              <View key={r.id} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: i % 2 ? '#FBFAF7' : '#FFF' }}>
+              <View key={r.key} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: i % 2 ? '#FBFAF7' : '#FFF' }}>
                 {COLS.map((c) => (c.key === 'leadStatus'
-                  ? <StatusCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.id === u.id ? { ...x, leadStatus: u.leadStatus, leadStatusLabel: u.leadStatusLabel } : x)) }))} />
+                  ? <StatusCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.key === u.key ? { ...x, leadStatus: u.leadStatus, leadStatusLabel: u.leadStatusLabel } : x)) }))} />
+                  : c.key === 'interestedCourse'
+                  ? <CourseCell key={c.key} row={r} courses={courses} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.key === u.key ? { ...x, courseId: u.courseId, interestedCourse: u.interestedCourse } : x)) }))} />
                   : c.key === 'ownerRemarks'
-                  ? <RemarksCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.id === u.id ? { ...x, ownerRemarks: u.ownerRemarks } : x)) }))} />
+                  ? <RemarksCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.key === u.key ? { ...x, ownerRemarks: u.ownerRemarks } : x)) }))} />
                   : <Text key={c.key} selectable numberOfLines={3} style={{ width: c.width, padding: 8, color: colors.text, fontSize: 13 }}>{String(r[c.key] ?? '') || '—'}</Text>))}
               </View>
             ))}

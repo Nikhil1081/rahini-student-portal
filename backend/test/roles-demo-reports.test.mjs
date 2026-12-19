@@ -30,7 +30,7 @@ Object.assign(process.env, {
   DATA_ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'), BLIND_INDEX_KEY: crypto.randomBytes(32).toString('base64'),
   ADMIN_EMAIL, ADMIN_PASSWORD: ADMIN_PW, ADMIN_REQUIRE_MFA: 'true', OWNER_EMAIL, OWNER_NAME: 'Test Owner', OWNER_REQUIRE_MFA: 'false',
   SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.server.address().port), SMTP_SECURE: 'false', MAIL_FROM: 'Rahini <noreply@example.com>',
-  API_PUBLIC_URL: 'http://test.local', RATE_LIMIT_MULTIPLIER: '1'
+  API_PUBLIC_URL: 'http://test.local', RATE_LIMIT_MULTIPLIER: '1', REFERRAL_CODES_ENABLED: 'true'
 });
 
 // A stand-in website build, to test that the server serves it.
@@ -535,4 +535,76 @@ test('website: served from the API origin with a strict policy; browser sessions
   // Phones are unchanged: the token stays in the response body.
   const phone = await call('POST', '/api/auth/login', { body: { email: 'real.student@example.com', password: 'Student123' } });
   assert.ok(phone.data.refreshToken);
+});
+
+test('Refer a friend leads are in the report; owner edits course, status, remarks; students see only their own leads', async () => {
+  // Two students; A refers a friend with the form.
+  const reg = async (name, email, mobile) => (await call('POST', '/api/auth/register', { body: { fullName: name, email, mobile, courseId: 'dmlt', password: 'Student123' } })).data;
+  const A = await reg('Nikhil Vankala', 'student.a@example.com', '9811111111');
+  const B = await reg('Other Student', 'student.b@example.com', '9822222222');
+  const sent = await call('POST', '/api/referrals', { token: A.accessToken, body: { friendName: 'Balaji Friend', friendMobile: '9833333333', friendEmail: 'balaji.friend@example.com', courseId: 'dmlt', note: 'Wants evening batch' } });
+  assert.equal(sent.status, 201, sent.text);
+  // And one friend registers with A's referral code.
+  const coded = await call('POST', '/api/auth/register', { body: { fullName: 'Coded Friend', email: 'coded.friend@example.com', mobile: '9855555555', courseId: 'dmlt', password: 'Student123', referralCode: A.user.referralCode } });
+  assert.equal(coded.status, 201, coded.text);
+
+  const ownerTok = (await call('POST', '/api/auth/login', { body: { email: OWNER_EMAIL, password: 'Owner-Second-Pass-10' } })).data.accessToken;
+  const refs = (await call('GET', '/api/staff/referrers?data=all', { token: ownerTok })).data.items;
+  const a = refs.find((r) => r.name === 'Nikhil Vankala');
+  assert.ok(a && a.leads === 2, 'form lead and code lead both counted');
+  const list = await call('GET', `/api/staff/leads?data=all&referrerId=${a.id}`, { token: ownerTok });
+  assert.equal(list.data.total, 2);
+  const lead = list.data.items.find((x) => x.kind === 'form');
+  assert.deepEqual([lead.kind, lead.name, lead.email, lead.phone, lead.remarks], ['form', 'Balaji Friend', 'balaji.friend@example.com', '9833333333', 'Wants evening batch']);
+
+  const up = await call('PATCH', `/api/staff/leads/form/${lead.id}`, { token: ownerTok, body: { courseId: 'otat', leadStatus: 'registered', ownerRemarks: 'Switched to OTAT' } });
+  assert.equal(up.status, 200, up.text);
+  assert.match(up.data.interestedCourse, /^OTAT/);
+  assert.equal(up.data.leadStatusLabel, 'Registered');
+  assert.equal(up.data.ownerRemarks, 'Switched to OTAT');
+  assert.equal((await call('PATCH', `/api/staff/leads/form/${lead.id}`, { token: ownerTok, body: { courseId: 'nope' } })).status, 400);
+  assert.ok((await sys("select 1 from audit_log where action = 'lead_course_changed'")).rows.length);
+  // Course change on a registered (code) lead too.
+  const regLead = list.data.items.find((x) => x.kind === 'reg');
+  assert.equal((await call('PATCH', `/api/staff/leads/reg/${regLead.id}`, { token: ownerTok, body: { courseId: 'ddt' } })).data.interestedCourse.slice(0, 3), 'DDT');
+
+  // Export includes the form lead.
+  const l = await call('POST', '/api/staff/export-link', { token: ownerTok, body: { table: 'leads', format: 'csv', filters: { data: 'all', referrerId: a.id } } });
+  assert.match((await call('GET', local(l.data.url).replace(base, ''))).text, /Balaji Friend,balaji\.friend@example\.com,'?9833333333,OTAT/);
+
+  // Students: own leads only, read-only, no internal remarks.
+  const mine = await call('GET', '/api/me/referral-report', { token: A.accessToken });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.data.total, 2);
+  const bf = mine.data.items.find((x) => x.name === 'Balaji Friend');
+  assert.equal(bf.status, 'Registered');
+  assert.equal(bf.ownerRemarks, undefined, 'no owner remarks for students');
+  assert.equal(JSON.stringify(mine.data).includes('Switched to OTAT'), false);
+  assert.equal((await call('GET', '/api/me/referral-report', { token: B.accessToken })).data.total, 0, 'another student sees nothing');
+  assert.equal((await call('PATCH', `/api/staff/leads/form/${lead.id}`, { token: A.accessToken, body: { leadStatus: 'not_interested' } })).status, 403, 'students cannot update');
+  assert.equal((await call('GET', '/api/staff/leads', { token: A.accessToken })).status, 403);
+});
+
+test('referral codes switched off: none shown, codes ignored at sign-up, link page retired; friends still linked by mobile', async () => {
+  const { config } = await import('../src/config.js');
+  config.referralCodesEnabled = false;
+  try {
+    const owner = (await sys("select referral_code from users where email = 'student.a@example.com'")).rows[0].referral_code;
+    const me = await call('POST', '/api/auth/login', { body: { email: 'student.a@example.com', password: 'Student123' } });
+    assert.equal(me.data.user.referralCode, null);
+    assert.equal(me.data.user.referralLink, null);
+    assert.equal((await call('GET', `/api/referral-codes/${owner}`)).data.valid, false);
+    assert.equal((await call('GET', `/r/${owner}`)).status, 410);
+    const c = await call('POST', '/api/auth/register', { body: { fullName: 'Code User', email: 'code.user@example.com', mobile: '9844444444', courseId: 'dmlt', password: 'Student123', referralCode: owner } });
+    assert.equal(c.status, 201, 'code ignored, not an error');
+    assert.equal((await sys('select count(*)::int as n from referral_registrations rr join users u on u.id = rr.referee_id where u.email = $1', ['code.user@example.com'])).rows[0].n, 0);
+    // The friend sent with "Refer a friend" registers with the same mobile: linked automatically.
+    const f = await call('POST', '/api/auth/register', { body: { fullName: 'Balaji Friend', email: 'balaji.friend@example.com', mobile: '9833333333', courseId: 'dmlt', password: 'Student123' } });
+    assert.equal(f.status, 201, f.text);
+    const linked = (await sys(`select rr.source from referral_registrations rr join users u on u.id = rr.referee_id where u.email = 'balaji.friend@example.com'`)).rows[0];
+    assert.equal(linked?.source, 'lead_match');
+    const A = (await call('POST', '/api/auth/login', { body: { email: 'student.a@example.com', password: 'Student123' } })).data;
+    const mine = await call('GET', '/api/me/referral-report', { token: A.accessToken });
+    assert.equal(mine.data.total, 2, 'the registered friend is counted once (form lead replaced)');
+  } finally { config.referralCodesEnabled = true; }
 });

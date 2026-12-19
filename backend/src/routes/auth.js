@@ -77,7 +77,7 @@ auth.post('/register', blockWhenPaused, critical, limit({ name: 'register', wind
     const programOn = (await q("select value from app_settings where key = 'referral_program_enabled'")).rows[0]?.value !== false;
 
     let referrer = null;
-    if (code && programOn) {
+    if (code && programOn && config.referralCodesEnabled) {
       const r = await q(
         `select id, full_name, email, mobile_bidx from users
          where referral_code = $1 and role = 'student' and status = 'active' and not is_demo`, [code]);

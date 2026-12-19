@@ -11,6 +11,7 @@ import { invalidateUser, requireAdmin, requireAuth, requireStudent } from '../au
 import { idempotent, limit, priority } from '../limits.js';
 import { EMAIL_RE, MOBILE_RE, bad, meta, str, wrap } from '../http.js';
 import { publicUser } from '../users.js';
+import { LEADS_SQL, leadsWhere, mapLead, studentLead as studentLeadView } from '../leads.js';
 import { blockWhenPaused } from '../pause.js';
 
 export const student = Router();
@@ -30,7 +31,7 @@ student.get('/referral-codes/:code', blockWhenPaused, limit({ name: 'code-check'
   const { rows } = await withContext('auth', null, (q) => q(
     "select 1 from users where referral_code = $1 and role = 'student' and status = 'active' and not is_demo", [code]));
   const on = (await withContext('system', null, (q) => q("select value from app_settings where key = 'referral_program_enabled'"))).rows[0]?.value !== false;
-  res.json({ valid: on && rows.length > 0 });
+  res.json({ valid: config.referralCodesEnabled && on && rows.length > 0 });
 }));
 
 /* ---------- Own profile ---------- */
@@ -174,6 +175,20 @@ student.get('/me/referrals', requireAuth, perUser, wrap(async (req, res) => {
   });
   const summary = { total: rows.length, approved: rows.filter((r) => r.status === 'approved').length, pending: rows.filter((r) => r.status === 'pending').length };
   res.json({ summary, items: rows });
+}));
+
+/**
+ * The student's own referral report: only leads this student brought in
+ * (registered friends and "Refer a friend" details). Read-only; no internal
+ * remarks. Filtered by the signed-in student's id on the server.
+ */
+student.get('/me/referral-report', requireAuth, requireStudent, perUser, wrap(async (req, res) => {
+  const params = [];
+  const where = leadsWhere({ data: 'all', selfId: req.user.sub }, params);
+  if (!params.includes(req.user.sub)) return res.status(500).json({ error: 'Something went wrong.' }); // never run unfiltered
+  const { rows } = await withContext('system', null, (q) => q(LEADS_SQL(where, 'x.referral_at desc', 'limit 500'), params));
+  const items = rows.map((r, i) => studentLeadView(mapLead(r, i)));
+  res.json({ total: items.length, items });
 }));
 
 /* ---------- Fee payments (Razorpay, dormant until keys are set) ---------- */

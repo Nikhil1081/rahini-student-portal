@@ -127,6 +127,9 @@ pages.post('/reset-password', limit({ name: 'reset-post', windowMs: 10 * 60000, 
 /* ---------- Referral link ---------- */
 pages.get('/r/:code', limit({ name: 'ref-page', windowMs: 60000, max: 60 }), async (req, res, next) => {
   try {
+    if (!config.referralCodesEnabled) {
+      return page(res, 'Referral', `<h1>Join ${esc(config.collegeName)}</h1><div class="card"><p>Referral links are no longer used. Register in the student app; if a student referred you, they have already sent your details to the college.</p></div>`, { status: 410 });
+    }
     const code = str(req.params.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
     const { rows } = await withContext('auth', null, (q) => q(
       "select 1 from users where referral_code = $1 and role = 'student' and status = 'active' and not is_demo", [code]));

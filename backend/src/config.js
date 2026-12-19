@@ -63,6 +63,9 @@ export const config = {
   mailDailyQuota: int(env.MAIL_DAILY_QUOTA, 450),
   adminNotifyEmail: String(env.ADMIN_NOTIFY_EMAIL || env.ADMIN_EMAIL || 'nikhilofficial1324@gmail.com').trim().toLowerCase(),
 
+  // Referral codes and links. Off: students refer friends only with "Refer a friend";
+  // a friend who registers with the same mobile or email is still linked automatically.
+  referralCodesEnabled: bool(env.REFERRAL_CODES_ENABLED, false),
   seedDemo: bool(env.SEED_DEMO),
   // Generates the 30 + 300 demonstration records at start-up (idempotent, flagged is_demo).
   seedDemoReferrals: bool(env.SEED_DEMO_REFERRALS),
