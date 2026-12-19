@@ -46,20 +46,13 @@ function StaffFlow() {
   return (
     <AdminStack.Navigator screenOptions={headerStyle}>
       <AdminStack.Screen name="StaffHome" component={S.StaffHome} options={{ title: user.isAdmin ? 'Admin dashboard' : 'Owner dashboard' }} />
-      <AdminStack.Screen name="ExistingStudents" component={S.ExistingStudentsScreen} options={{ title: 'Existing students' }} />
-      <AdminStack.Screen name="ReferredStudents" component={S.ReferredStudentsScreen} options={{ title: 'Referred students' }} />
-      <AdminStack.Screen name="StudentDetail" component={S.StudentDetailScreen} options={{ title: 'Student details' }} />
-      <AdminStack.Screen name="Reports" component={S.ReportsScreen} options={{ title: 'Final referral report' }} />
-      <AdminStack.Screen name="ReportEditor" component={S.ReportEditorScreen} options={{ title: 'Final referral report' }} />
-      <AdminStack.Screen name="ReportVersions" component={S.ReportVersionsScreen} options={{ title: 'Report versions' }} />
+      <AdminStack.Screen name="Reports" component={S.LeadReportScreen} options={{ title: 'Final referral report' }} />
       <AdminStack.Screen name="StaffSecurity" component={S.StaffSecurityScreen} options={{ title: 'Two-factor sign-in' }} />
       {user.isAdmin ? (
         <>
           <AdminStack.Screen name="DemoData" component={S.DemoDataScreen} options={{ title: 'Demo data' }} />
           <AdminStack.Screen name="Users" component={S.UsersScreen} options={{ title: 'Users and roles' }} />
           <AdminStack.Screen name="AdminHome" component={A.AdminHome} options={{ title: 'Administration' }} />
-      <AdminStack.Screen name="Students" component={A.StudentsScreen} options={{ title: 'Students' }} />
-      <AdminStack.Screen name="Referrals" component={A.ReferralsScreen} options={{ title: 'Referral students' }} />
       <AdminStack.Screen name="Leads" component={A.LeadsScreen} options={{ title: 'Referral leads' }} />
       <AdminStack.Screen name="Health" component={A.HealthScreen} options={{ title: 'System health' }} />
       <AdminStack.Screen name="Security" component={A.SecurityScreen} options={{ title: 'Security' }} />

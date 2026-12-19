@@ -52,8 +52,6 @@ export function MfaSetup({ onDone, base = '/admin' }) {
 
 /* ---------------- Overview ---------------- */
 const SECTIONS = [
-  ['Students', 'Table 1: existing students and referrers'],
-  ['Referrals', 'Table 2: newly registered referral students'],
   ['Leads', 'Friends’ details sent through “Refer a friend”'],
   ['Health', 'System health, alerts and email delivery'],
   ['Security', 'Audit log and sign-in activity'],

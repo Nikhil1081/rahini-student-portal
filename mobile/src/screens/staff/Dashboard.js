@@ -6,7 +6,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { Card, Msg, Screen, SectionTitle, Skeleton, colors } from '../../ui';
-import { BarList, Columns, DateFilter, ScopeSwitch, StatCard, fmtDate } from './common';
+import { BarList, Columns, DateFilter, StatCard, fmtDate } from './common';
 import { MfaSetup } from '../admin';
 
 const LOGO = require('../../../assets/logo.png');
@@ -27,7 +27,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 
 export function StaffHome({ navigation }) {
   const { user, refresh } = useAuth();
-  const [scope, setScope] = useState('real');
+  const scope = 'all'; // real and demo records together; the server keeps the data-scope logic
   const [dates, setDates] = useState({ range: '', from: '', to: '' });
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -48,7 +48,6 @@ export function StaffHome({ navigation }) {
   }
   const c = d?.cards;
   const go = (name, params) => () => navigation.navigate(name, params);
-  const toTable2 = (extra) => go('ReferredStudents', { data: scope, ...extra });
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
@@ -58,64 +57,33 @@ export function StaffHome({ navigation }) {
       <Text style={{ color: colors.brandInk, fontSize: 24, fontWeight: '800', marginBottom: 4 }}>Welcome, {user.fullName}</Text>
       <Text style={{ color: colors.muted, marginBottom: 12 }}>{d?.college || 'Rahini College'} · referral and admissions dashboard · today {d ? fmtDate(d.today) : ''}</Text>
 
-      <ScopeSwitch value={scope} onChange={setScope} />
-      <DateFilter value={dates} onChange={setDates} />
-      {dates.range ? <Text style={{ color: colors.muted, marginBottom: 8 }}>Figures below cover referrals made {d?.range ? `${fmtDate(d.range.from)} to ${fmtDate(d.range.to)}` : 'in the selected period'}. Existing students and the today/week/month cards are not limited by the date filter.</Text> : null}
+      <DateFilter value={dates} onChange={setDates} customOnly />
+      {dates.range ? <Text style={{ color: colors.muted, marginBottom: 8 }}>Figures below cover referrals made {d?.range ? `${fmtDate(d.range.from)} to ${fmtDate(d.range.to)}` : 'in the selected period'}.</Text> : null}
       <Msg type="err">{err}</Msg>
 
       {!c ? <Skeleton lines={8} /> : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 }}>
-            <StatCard label="Existing students" value={c.totalExistingStudents} onPress={go('ExistingStudents', { data: scope })} />
-            <StatCard label="Referred students" value={c.totalReferredStudents} onPress={toTable2({})} />
-            <StatCard label="Interested" value={c.interested} hint="not yet contacted" onPress={toTable2({ admission: 'interested' })} />
+            <StatCard label="Existing students" value={c.totalExistingStudents} />
+            <StatCard label="Referred students" value={c.totalReferredStudents} />
+            <StatCard label="Interested" value={c.interested} hint="not yet contacted" />
             <StatCard label="Contacted" value={c.contacted} />
-            <StatCard label="Pending follow-ups" value={c.pendingFollowUps} tone="accent" onPress={toTable2({ followup: 'upcoming' })} />
-            <StatCard label="Overdue follow-ups" value={c.overdueFollowUps} tone="bad" onPress={toTable2({ followup: 'overdue' })} />
+            <StatCard label="Pending follow-ups" value={c.pendingFollowUps} tone="accent" />
+            <StatCard label="Overdue follow-ups" value={c.overdueFollowUps} tone="bad" />
             <StatCard label="Counselling completed" value={c.counsellingCompleted} />
             <StatCard label="Applications submitted" value={c.applicationsSubmitted} />
-            <StatCard label="Confirmed admissions" value={c.confirmedAdmissions} tone="good" onPress={toTable2({ admission: 'admission_confirmed' })} />
-            <StatCard label="Rejected admissions" value={c.rejectedAdmissions} tone="bad" onPress={toTable2({ admission: 'rejected' })} />
+            <StatCard label="Confirmed admissions" value={c.confirmedAdmissions} tone="good" />
+            <StatCard label="Rejected admissions" value={c.rejectedAdmissions} tone="bad" />
             <StatCard label="Conversion rate" value={pct(c.conversionRate)} tone="good" hint="confirmed ÷ referred" />
-            <StatCard label="Today's referrals" value={c.todayReferrals} onPress={toTable2({ range: 'today' })} />
-            <StatCard label="This week" value={c.weekReferrals} onPress={toTable2({ range: 'this_week' })} />
-            <StatCard label="This month" value={c.monthReferrals} onPress={toTable2({ range: 'this_month' })} />
+            <StatCard label="Today's referrals" value={c.todayReferrals} />
+            <StatCard label="This week" value={c.weekReferrals} />
+            <StatCard label="This month" value={c.monthReferrals} />
           </View>
-
-          <SectionTitle>Follow-up reminders</SectionTitle>
-          <Card>
-            <Text style={{ color: colors.bad, fontWeight: '700', marginBottom: 6 }}>Overdue ({c.overdueFollowUps})</Text>
-            {d.followUps.overdue.length ? d.followUps.overdue.map((r) => (
-              <Text key={r.id} style={{ color: colors.text, marginBottom: 4 }}>{fmtDate(r.followUpDate)} · {r.name} ({r.phone}) · {r.admissionStatusLabel}</Text>
-            )) : <Text style={{ color: colors.muted }}>Nothing overdue.</Text>}
-            <Text style={{ color: colors.brand, fontWeight: '700', marginTop: 10, marginBottom: 6 }}>Next 7 days</Text>
-            {d.followUps.upcoming.length ? d.followUps.upcoming.map((r) => (
-              <Text key={r.id} style={{ color: colors.text, marginBottom: 4 }}>{fmtDate(r.followUpDate)} · {r.name} ({r.phone}) · {r.admissionStatusLabel}</Text>
-            )) : <Text style={{ color: colors.muted }}>No follow-ups due this week.</Text>}
-          </Card>
 
           <SectionTitle>Daily referral trend</SectionTitle>
           <Card><Columns points={d.charts.daily.map((x) => ({ label: shortDay(x.day), value: x.referrals }))} /></Card>
-          <SectionTitle>Monthly referral growth</SectionTitle>
-          <Card><Columns color={colors.accent} points={d.charts.monthly.map((x) => ({ label: `${MON[Number(x.month.slice(5)) - 1]} ${x.month.slice(2, 4)}`, value: x.referrals }))} /></Card>
-          <SectionTitle>Referral-to-admission funnel</SectionTitle>
-          <Card><BarList rows={d.charts.funnel.map((f) => ({ label: f.stage, value: f.count }))} /></Card>
-          <SectionTitle>Admission status distribution</SectionTitle>
-          <Card><BarList color={colors.accent} rows={d.charts.statusDistribution.map((s) => ({ label: s.label, value: s.count }))} /></Card>
           <SectionTitle>Course-wise admission interest</SectionTitle>
           <Card><BarList rows={d.charts.byCourse.map((x) => ({ label: `${x.course} ${x.name ? `· ${x.name}` : ''}`, value: x.referrals, second: x.confirmed }))} /></Card>
-          <SectionTitle>Department-wise performance</SectionTitle>
-          <Card><BarList color={colors.accent} rows={d.charts.byDepartment.map((x) => ({ label: `${x.department} (${x.conversion}%)`, value: x.referrals, second: x.confirmed }))} /></Card>
-          <SectionTitle>Top 10 student referrers</SectionTitle>
-          <Card>
-            <Text style={{ color: colors.muted, marginBottom: 8, fontSize: 12 }}>Confirmed admissions / total referrals. Tap a name for details.</Text>
-            {d.charts.topReferrers.map((t) => (
-              <Pressable key={t.id} onPress={go('StudentDetail', { id: t.id })} accessibilityRole="button">
-                <BarList rows={[{ label: `${t.name} (${t.studentId})`, value: t.total, second: t.confirmed }]} />
-              </Pressable>
-            ))}
-            {!d.charts.topReferrers.length ? <Text style={{ color: colors.muted }}>No referrals for this selection.</Text> : null}
-          </Card>
           <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 14 }}>
             Interested = not yet contacted. Contacted = any status after Interested. Counselling completed and applications count students who reached that stage or later.
           </Text>
@@ -123,9 +91,7 @@ export function StaffHome({ navigation }) {
       )}
 
       <SectionTitle>Records and reports</SectionTitle>
-      <MenuItem title="Existing students (Table 1)" desc="Rahini College students, their referral codes and referral performance" onPress={go('ExistingStudents', { data: scope })} />
-      <MenuItem title="Newly referred students (Table 2)" desc="Admission enquiries, follow-ups and status updates" onPress={go('ReferredStudents', { data: scope })} />
-      <MenuItem title="FINAL REFERRAL REPORT" desc="Prepare, edit, approve, finalize, print and export" onPress={go('Reports')} />
+      <MenuItem title="FINAL REFERRAL REPORT" desc="Lead generation report: choose names and dates, download Excel or CSV" onPress={go('Reports')} />
       <MenuItem title="Two-factor sign-in" desc="Protect this account with an authenticator app" onPress={go('StaffSecurity')} />
       {user.isAdmin ? (
         <>

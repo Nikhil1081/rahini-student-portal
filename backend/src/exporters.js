@@ -11,15 +11,15 @@ const safe = (v) => {
   return s;
 };
 
-export function toCsv(columns, rows, { watermark } = {}) {
+export function toCsv(columns, rows, { watermark, headerLines } = {}) {
   const cell = (v) => {
     const s = safe(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return '\uFEFF' + [...(watermark ? [cell(watermark)] : []), columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => columns.map((c) => cell(r[c.key])).join(','))].join('\r\n');
+  return '\uFEFF' + [...(watermark ? [cell(watermark)] : []), ...(headerLines ? [...headerLines.map(cell), ''] : []), columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => columns.map((c) => cell(r[c.key])).join(','))].join('\r\n');
 }
 
-export async function toXlsx(title, columns, rows, { watermark } = {}) {
+export async function toXlsx(title, columns, rows, { watermark, headerLines } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = config.appName;
   wb.created = new Date();
@@ -29,11 +29,19 @@ export async function toXlsx(title, columns, rows, { watermark } = {}) {
   ws.views = [{ state: 'frozen', ySplit: 1 }];
   for (const r of rows) ws.addRow(Object.fromEntries(columns.map((c) => [c.key, safe(r[c.key])])));
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
+  if (headerLines) {
+    ws.autoFilter = undefined;
+    ws.spliceRows(1, 0, ...headerLines.map((l) => [l]), []);
+    ws.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF0B3F44' } };
+    for (let i = 2; i <= headerLines.length; i++) ws.getRow(i).font = { color: { argb: 'FF4F6563' } };
+    ws.getRow(headerLines.length + 2).font = { bold: true };
+    ws.views = [{ state: 'frozen', ySplit: headerLines.length + 2 }];
+  }
   if (watermark) {
     ws.autoFilter = undefined;
     ws.spliceRows(1, 0, [watermark]);
     ws.getRow(1).font = { bold: true, color: { argb: 'FFB42318' }, size: 13 };
-    ws.views = [{ state: 'frozen', ySplit: 2 }];
+    ws.views = [{ state: 'frozen', ySplit: headerLines ? headerLines.length + 3 : 2 }];
     ws.headerFooter.oddHeader = `&C&KB42318${watermark}`;
   }
   return Buffer.from(await wb.xlsx.writeBuffer());

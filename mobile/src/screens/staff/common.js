@@ -156,7 +156,7 @@ export const RANGE_OPTIONS = [
 ];
 
 /** value: { range, from, to, dateField } */
-export function DateFilter({ value, onChange, fields }) {
+export function DateFilter({ value, onChange, fields, customOnly = false }) {
   const [open, setOpen] = useState(false);
   const set = (patch) => onChange({ ...value, ...patch });
   return (
@@ -165,8 +165,8 @@ export function DateFilter({ value, onChange, fields }) {
         <ChipRow label="Date of">{fields.map(([k, l]) => <Chip key={k} label={l} active={(value.dateField || fields[0][0]) === k} onPress={() => set({ dateField: k })} />)}</ChipRow>
       ) : null}
       <ChipRow label="When">
-        <Chip label="Any time" active={!value.range} onPress={() => set({ range: '', from: '', to: '' })} />
-        {RANGE_OPTIONS.map(([k, l]) => <Chip key={k} label={l} active={value.range === k} onPress={() => set({ range: k, from: '', to: '' })} />)}
+        {customOnly ? null : <Chip label="Any time" active={!value.range} onPress={() => set({ range: '', from: '', to: '' })} />}
+        {customOnly ? null : RANGE_OPTIONS.map(([k, l]) => <Chip key={k} label={l} active={value.range === k} onPress={() => set({ range: k, from: '', to: '' })} />)}
         <Chip label={value.range === 'custom' ? `${fmtDate(value.from)} – ${fmtDate(value.to)}` : 'Custom range…'} active={value.range === 'custom'} onPress={() => setOpen(true)} />
         {value.range ? <Chip label="Clear dates ✕" active={false} tone="bad" onPress={() => set({ range: '', from: '', to: '' })} /> : null}
       </ChipRow>

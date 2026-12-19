@@ -151,7 +151,24 @@ staff.get('/dashboard', wrap(async (req, res) => {
 /* =====================================================================
    Exports of the tables (one-time links, so a phone browser can download)
    ===================================================================== */
+/** Referrers for the Lead Generation Report's name list (everyone who has referred someone). */
+staff.get('/referrers', wrap(async (req, res) => {
+  const scope = scopeOf(req.query.data);
+  const { rows } = await asUser(req, (q) => q(
+    `select r.id, r.full_name, r.student_id, count(*)::int as leads
+     from referral_registrations rr join users r on r.id = rr.referrer_id
+     where ${scope === 'demo' ? 'rr.is_demo' : scope === 'all' ? 'true' : 'not rr.is_demo'}
+     group by r.id order by lower(r.full_name)`));
+  res.json({ items: rows.map((r) => ({ id: r.id, name: r.full_name, studentId: r.student_id, leads: r.leads })) });
+}));
+
 const TABLE_EXPORTS = {
+  // FINAL REFERRAL REPORT: Lead Generation Report (Table 3).
+  leads: {
+    title: 'LEAD GENERATION REPORT', sort: REFERRED_SORT, def: 'referral', sql: REFERRED_SQL, where: referredWhere, map: mapReferred,
+    columns: [['serial', 'SL NO', 6], ['name', 'LEAD NAME', 20], ['email', 'EMAIL ID', 28], ['phone', 'MOBILE NO', 15],
+      ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 34]]
+  },
   existing: {
     title: 'Existing Rahini College students', sort: EXISTING_SORT, def: 'registered', sql: EXISTING_SQL, where: existingWhere, map: mapExisting,
     columns: [['serial', 'S.No', 5], ['studentId', 'Student ID', 13], ['name', 'Student name', 16], ['email', 'Email ID', 24], ['phone', 'Phone', 13],
@@ -196,12 +213,15 @@ async function sendTableExport(res, { table, format, filters, user, ip }) {
   const columns = spec.columns.map(([key, label, width]) => ({ key, label, width }));
   const range = resolveRange(filters?.range, filters?.from, filters?.to);
   let title = spec.title;
-  if (filters?.referrerId && items[0]) title = `Referral report: ${items[0].referredBy} (${items[0].referrerStudentId})`;
+  if (filters?.referrerId && items[0] && table !== 'leads') title = `Referral report: ${items[0].referredBy} (${items[0].referrerStudentId})`;
+  const who = filters?.referrerId ? (items[0] ? `${items[0].referredBy} (${items[0].referrerStudentId})` : 'Selected referrer') : 'All';
+  const headerLines = table === 'leads' ? [`${config.collegeName} - LEAD GENERATION REPORT`, `Referred by: ${who}`,
+    `Start date: ${range ? fmtDate(range.from) : 'All'}    End date: ${range ? fmtDate(range.to) : 'All'}`, `Generated: ${fmtDateTime(new Date())} IST    Leads: ${items.length}`] : null;
   const subtitle = `${config.collegeName} · exported ${fmtDateTime(new Date())} IST · ${items.length} rows${range ? ` · ${fmtDate(range.from)} to ${fmtDate(range.to)}` : ''} · confidential`;
-  const name = `rahini-${table}-${istDay()}.${format}`;
+  const name = table === 'leads' ? `lead-generation-report-${istDay()}.${format}` : `rahini-${table}-${istDay()}.${format}`;
   res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
   res.setHeader('Cache-Control', 'no-store');
-  const opts = { watermark: demo ? WATERMARK : undefined, subtitle };
+  const opts = { watermark: demo ? WATERMARK : undefined, subtitle: headerLines ? headerLines.slice(1).join(' · ') : subtitle, headerLines };
   if (format === 'csv') return res.type('text/csv; charset=utf-8').send(toCsv(columns, items, opts));
   if (format === 'xlsx') return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(await toXlsx(title, columns, items, opts));
   return res.type('application/pdf').send(await toPdf(title, columns, items, opts));

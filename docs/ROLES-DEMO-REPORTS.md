@@ -55,3 +55,12 @@ New variables: `OWNER_EMAIL`, `OWNER_NAME`, `OWNER_TEMP_PASSWORD` (optional, one
 - Table 1 lists the college's existing students. Everyone who came through a referral is tracked in Table 2, even after admission is confirmed.
 - Interested = status Interested (not yet contacted). Contacted = any status after it. Counselling completed and applications count students who reached that stage or later. Conversion = confirmed ÷ referred.
 - The college name shown is the configured “Rahini Paramedical College”.
+
+## Simplified app (19 December 2026, at the college's request)
+
+- The app no longer shows the Real / Demo / All switch: it always shows all records. The data-scope logic stays on the server (`data=` parameter), and exports containing demo records are still watermarked.
+- Date filters offer only a custom range.
+- Dashboard: summary cards, daily referral trend and course-wise interest only.
+- Table 1 and Table 2 screens are removed from the app; the data stays in the database.
+- FINAL REFERRAL REPORT = Lead Generation Report (Table 3): Names (one referrer or ALL), start date, end date, download Excel or CSV. Columns: SL NO, LEAD NAME, EMAIL ID, MOBILE NO, COURSE INTERESTED, REMARKS.
+- The earlier report workflow (draft, approval, versions) and table endpoints remain on the server but have no screens.
