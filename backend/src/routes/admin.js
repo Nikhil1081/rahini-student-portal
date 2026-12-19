@@ -23,6 +23,8 @@ import { newSecret, otpauthUri, verifyCode } from '../totp.js';
 import { clearPauseCache, pauseState } from '../pause.js';
 import { demoStatus, removeDemoData, seedDemoData } from '../demo.js';
 import { roleOf } from '../sessions.js';
+import { hashPassword } from '../passwords.js';
+import { randomToken } from '../crypto.js';
 
 export const admin = Router();
 admin.use(requireAuth, requireAdmin, limit({ name: 'admin', windowMs: 60000, max: 600, by: 'user' }));
@@ -722,4 +724,29 @@ admin.post('/users/:id/invite', limit({ name: 'owner-invite', windowMs: 60 * 600
   });
   if (!out) return res.status(404).json({ error: 'Owner account not found.' });
   res.json({ ...out, expiresInHours: config.ownerInviteHours, note: 'The invitation email is queued. Share this link only with the owner; it works once.' });
+}));
+
+/**
+ * In-app password reset for the college owner, without email: the super
+ * administrator gets a one-time temporary password (shown once, never stored in
+ * readable form). The owner must replace it at the next sign-in. All the
+ * owner's sessions end. Audit-logged; the password itself is never logged.
+ */
+admin.post('/users/:id/temp-password', limit({ name: 'owner-temp-pw', windowMs: 60 * 60000, max: 10, by: 'user' }), wrap(async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Account not found.' });
+  const temp = `Rahini-${randomToken(9).replace(/[^A-Za-z0-9]/g, 'x')}`;
+  const hash = await hashPassword(temp);
+  const ok = await asAdmin(req, async (q) => {
+    const u = (await q("select id from users where id = $1 and role = 'owner'", [req.params.id])).rows[0];
+    if (!u) return false;
+    await q(`update users set password_hash = $2, must_change_password = true, password_changed_at = now(), failed_logins = 0, locked_until = null
+             where id = $1`, [u.id, hash]);
+    await revokeAllSessions(q, u.id);
+    await q("update email_tokens set used_at = now() where user_id = $1 and used_at is null", [u.id]);
+    await audit(q, { ...actor(req), action: 'owner_temporary_password_set', targetType: 'user', targetId: u.id, details: { role: 'SUPER_ADMIN' } });
+    return true;
+  });
+  if (!ok) return res.status(404).json({ error: 'Owner account not found.' });
+  invalidateUser(req.params.id);
+  res.json({ temporaryPassword: temp, note: 'Give this to the owner privately. It works for one sign-in; the app then asks for a new password.' });
 }));

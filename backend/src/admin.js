@@ -86,7 +86,12 @@ export async function bootstrapOwner() {
   return system(async (q) => {
     const existing = (await q('select id, role, is_demo, password_changed_at from users where lower(email) = $1', [email])).rows[0];
     if (existing?.is_demo) { console.error('OWNER_EMAIL belongs to a demonstration record; owner not created.'); return null; }
-    if (existing?.role === 'owner') return existing.id;
+    if (existing?.role === 'owner') {
+      // The owner signs in and sets a password in the app; no invitation email is needed.
+      await q(`update jobs set status = 'blocked', last_error = 'not needed: owner sets the password in the app', finished_at = now()
+               where status = 'queued' and payload->>'template' = 'owner_invite'`);
+      return existing.id;
+    }
     if (existing?.role === 'admin') { console.error('OWNER_EMAIL is the administrator account; owner not created.'); return null; }
     let id;
     if (existing) {
@@ -105,9 +110,13 @@ export async function bootstrapOwner() {
       [config.ownerName, email, temp ? await hashPassword(temp) : '!invited', Boolean(temp)]);
     id = ins.rows[0].id;
     await audit(q, { actor: 'system', action: 'owner_created', targetType: 'user', targetId: id, details: { role: 'COLLEGE_OWNER', temporaryPassword: Boolean(temp) } });
-    const token = await issueEmailToken(q, id, 'invite', 'system');
-    await enqueueEmail(q, 'owner_invite', email, { name: config.ownerName, url: resetUrl(token), hours: config.ownerInviteHours });
-    console.log('College owner account created for %s; invitation email queued.', email);
+    if (temp) {
+      console.log('College owner account created for %s; first sign-in with the temporary password, then a new password in the app.', email);
+    } else {
+      const token = await issueEmailToken(q, id, 'invite', 'system');
+      await enqueueEmail(q, 'owner_invite', email, { name: config.ownerName, url: resetUrl(token), hours: config.ownerInviteHours });
+      console.log('College owner account created for %s; invitation email queued.', email);
+    }
     return id;
   });
 }

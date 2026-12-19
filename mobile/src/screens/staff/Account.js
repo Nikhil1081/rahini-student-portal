@@ -63,13 +63,16 @@ export function UsersScreen() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
-  useFocusEffect(useCallback(() => { api('GET', '/admin/users').then(setD).catch((e) => setErr(e.message)); }, []));
-  async function invite(u) {
-    setErr(''); setOk('');
+  const [temp, setTemp] = useState(null);
+  const load = useCallback(() => api('GET', '/admin/users').then(setD).catch((e) => setErr(e.message)), []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  async function resetOwner(u) {
+    setErr(''); setOk(''); setTemp(null);
     try {
-      const r = await api('POST', `/admin/users/${u.id}/invite`);
-      await copy(r.url);
-      setOk(`New invitation emailed to ${u.email} (when email is configured). The link is also copied to your clipboard; it works once and lasts ${r.expiresInHours} hours.`);
+      const r = await api('POST', `/admin/users/${u.id}/temp-password`);
+      setTemp({ name: u.name, email: u.email, password: r.temporaryPassword });
+      await copy(r.temporaryPassword).catch(() => {});
+      load();
     } catch (e) { setErr(e.message); }
   }
   return (
@@ -84,10 +87,17 @@ export function UsersScreen() {
               <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 16 }}>{u.name}</Text>
               <Row label="Email" value={u.email} />
               <Row label="Role" value={u.accessRole === 'SUPER_ADMIN' ? 'SUPER_ADMIN (super administrator)' : 'COLLEGE_OWNER (Rahini College owner)'} />
-              <Row label="Status" value={u.invitationPending ? 'Invited, password not chosen yet' : u.mustChangePassword ? 'Must change temporary password' : u.status} />
+              <Row label="Status" value={u.mustChangePassword ? 'Waiting for first sign-in (temporary password)' : u.invitationPending ? 'No password yet: use Reset password' : u.status} />
               <Row label="Two-factor sign-in" value={u.mfaEnabled ? 'On' : 'Off'} />
               <Row label="Last sign-in" value={u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : 'Never'} />
-              {u.accessRole === 'COLLEGE_OWNER' ? <View style={{ marginTop: 8 }}><SmallButton title="Send a new invitation link" onPress={() => invite(u)} /></View> : null}
+              {u.accessRole === 'COLLEGE_OWNER' ? <View style={{ marginTop: 8 }}><SmallButton title="Reset password (one-time password)" onPress={() => resetOwner(u)} /></View> : null}
+              {u.accessRole === 'COLLEGE_OWNER' && temp ? (
+                <View style={{ marginTop: 8, backgroundColor: colors.soft, borderRadius: 10, padding: 12 }}>
+                  <Text style={{ color: colors.brandInk }}>One-time password for {temp.email} (copied):</Text>
+                  <Text selectable style={{ color: colors.brandInk, fontWeight: '800', fontSize: 18, marginVertical: 6 }}>{temp.password}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Give it to the owner privately. It is shown only now. At the next sign-in the app asks the owner to choose a new password. No email is involved.</Text>
+                </View>
+              ) : null}
             </Card>
           ))}
           <SectionTitle>What each role can do</SectionTitle>

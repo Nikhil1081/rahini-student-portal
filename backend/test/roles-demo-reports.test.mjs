@@ -408,6 +408,28 @@ test('owner: temporary password must be changed first; sessions do not outlive a
   assert.deepEqual([mfa.data.enabled, mfa.data.required], [false, false]);
 });
 
+test('owner password reset inside the app, without email: one-time password, forced change, sessions ended', async () => {
+  const ownerId = (await sys('select id from users where email = $1', [OWNER_EMAIL])).rows[0].id;
+  const o = await call('POST', '/api/auth/login', { body: { email: OWNER_EMAIL, password: 'Owner-Second-Pass-10' } });
+  assert.equal((await call('POST', `/api/admin/users/${ownerId}/temp-password`, { token: o.data.accessToken })).status, 403, 'owner cannot reset itself this way');
+  const jobs = (await sys('select count(*)::int as n from jobs')).rows[0].n;
+  const r = await call('POST', `/api/admin/users/${ownerId}/temp-password`, { token: S.admin });
+  assert.equal(r.status, 200, r.text);
+  assert.match(r.data.temporaryPassword, /^Rahini-[A-Za-z0-9]{12}$/);
+  assert.equal((await sys('select count(*)::int as n from jobs')).rows[0].n, jobs, 'no email queued');
+  assert.equal((await call('GET', '/api/staff/permissions', { token: o.data.accessToken })).status, 401, 'old sessions ended');
+  assert.equal((await call('POST', '/api/auth/login', { body: { email: OWNER_EMAIL, password: 'Owner-Second-Pass-10' } })).status, 401, 'old password gone');
+  const t = await call('POST', '/api/auth/login', { body: { email: OWNER_EMAIL, password: r.data.temporaryPassword } });
+  assert.equal(t.data.user.mustChangePassword, true);
+  assert.equal((await call('GET', '/api/staff/dashboard', { token: t.data.accessToken })).status, 403, 'must choose a password first');
+  const ch = await call('POST', '/api/me/password', { token: t.data.accessToken, body: { currentPassword: r.data.temporaryPassword, newPassword: 'Owner-Second-Pass-10' } });
+  assert.equal(ch.status, 200, ch.text);
+  assert.equal((await call('GET', '/api/staff/dashboard', { token: ch.data.accessToken })).status, 200);
+  const a = (await sys("select details from audit_log where action = 'owner_temporary_password_set'")).rows;
+  assert.equal(a.length, 1);
+  assert.ok(!JSON.stringify(a).includes(r.data.temporaryPassword), 'password not logged');
+});
+
 test('pause switch stops the owner too; only the super administrator keeps access', async () => {
   const o = await call('POST', '/api/auth/login', { body: { email: OWNER_EMAIL, password: 'Owner-Second-Pass-10' } });
   S.owner = o.data.accessToken;

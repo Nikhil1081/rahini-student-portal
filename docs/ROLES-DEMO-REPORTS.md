@@ -25,7 +25,7 @@ no notification queued, and real records byte-for-byte unchanged. A second run c
 | 5 | Table 2, 18 columns, status edits sync to Table 1, dashboard and report | ✅ | test “admission updates sync…” |
 | 6 | Dates stored UTC, shown DD/MM/YYYY hh:mm AM/PM IST; 10 presets + custom; calendar; sort; date search; date-range export; clear; today default; follow-up reminders; overdue highlighting | ✅ | `src/dates.js`; test “date filters match the database in IST” |
 | 7 | Roles SUPER_ADMIN / COLLEGE_OWNER / STUDENT in API **and** database policies | ✅ | test “access control” (API + RLS) |
-| 8 | Owner account: invitation link (single use) or temporary password from environment, forced change, reset keeps role, MFA available | ✅ / 🟡 | Created in production. Invitation email waits for SMTP (see below) |
+| 8 | Owner account set up entirely in the app (no email): temporary password from the environment, forced change at first sign-in; super admin can issue a new one-time password in the app; reset keeps role; MFA available | ✅ | Created in production; test “owner password reset inside the app” |
 | 9 | Owner dashboard: all cards and 7 charts from the database | ✅ | `/staff/dashboard`; browser test |
 | 10 | Final referral report: header, summary, student-wise, detailed, inline edits, autosave, draft/review/approve/finalize, reopen with password, versions, restore, history, immutable snapshots, report-only vs record edits | ✅ | test “final referral report…” |
 | 11 | PDF (cover, summary, charts, tables, sign-off, page numbers), Excel, CSV, print A4; watermark for demo | ✅ | test “exports”; checked visually |
@@ -38,8 +38,8 @@ no notification queued, and real records byte-for-byte unchanged. A second run c
 
 ## Remaining configuration (only you can do these)
 
-1. **SMTP**: without it the owner's invitation email, and every other email, stays queued. Use your own Gmail App Password (Render Starter) or Brevo on port 2525.
-2. **Owner first sign-in**: give Balaji the temporary password privately. The app makes him choose his own password before anything else. Remove `OWNER_TEMP_PASSWORD` from Render afterwards.
+1. **Owner first sign-in**: give Balaji the temporary password privately. The app makes him choose his own password before anything else. No email is used. If he forgets it later: Users and roles > Reset password (one-time password).
+2. **SMTP** (optional for the owner): only needed for student emails (verification, password reset links).
 3. **Owner name**: `OWNER_NAME` is “Rahini College Owner”; he can change it in Profile.
 4. **Demo data** is in production, flagged and excluded from real figures. Remove it from Admin > Demo data when you no longer need it.
 5. Install APK v1.4 on every management phone; students do not need it unless you want them on the latest build.
