@@ -3,7 +3,7 @@
 // banner, the date filter with a calendar, simple charts, and a server-paged
 // table. Nothing here decides access: the server checks every request.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { api } from '../../api';
@@ -178,6 +178,9 @@ export function DateFilter({ value, onChange, fields }) {
 
 /* ------------------------------ Charts (no libraries) ------------------------------ */
 export function StatCard({ label, value, tone, hint, onPress }) {
+  const { width } = useWindowDimensions();
+  const cols = width >= 1000 ? 4 : width >= 700 ? 3 : 2;
+  const w = Math.floor((Math.min(width, 1180) - 40 - (cols - 1) * 10) / cols);
   const c = tone === 'bad' ? colors.bad : tone === 'good' ? colors.good : tone === 'accent' ? colors.accent : colors.brandInk;
   const Body = (
     <View style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, minHeight: 78 }}>
@@ -186,7 +189,7 @@ export function StatCard({ label, value, tone, hint, onPress }) {
       {hint ? <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>{hint}</Text> : null}
     </View>
   );
-  return <View style={{ width: '48%', marginBottom: 10 }}>{onPress ? <Pressable onPress={onPress} accessibilityRole="button">{Body}</Pressable> : Body}</View>;
+  return <View style={{ width: w, marginBottom: 10 }}>{onPress ? <Pressable onPress={onPress} accessibilityRole="button">{Body}</Pressable> : Body}</View>;
 }
 
 /** Horizontal bars: rows of { label, value, second? }. */

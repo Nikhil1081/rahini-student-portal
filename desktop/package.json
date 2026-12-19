@@ -1,0 +1,35 @@
+{
+  "name": "rahini-portal-desktop",
+  "productName": "Rahini Student Portal",
+  "version": "1.0.0",
+  "description": "Windows app for the Rahini Student Portal (opens the college's own website).",
+  "author": "Rahini Paramedical College",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rahiniedu.desktop",
+    "productName": "Rahini Student Portal",
+    "copyright": "Rahini Paramedical College",
+    "files": ["main.js", "offline.html", "build/icon.png"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "icon": "build/icon.ico", "artifactName": "Rahini-Student-Portal-${version}-${arch}-${target}.${ext}" },
+    "portable": { "artifactName": "Rahini-Student-Portal-${version}-portable.exe" },
+    "nsis": {
+      "artifactName": "Rahini-Student-Portal-${version}-setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Rahini Student Portal"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-/xBNlKZn7u7xNgq9321m2OECSy68uQu4C86HyZNquzA='">
+<title>Rahini Student Portal</title>
+<style>
+body{margin:0;background:#F6F8F7;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#17302F;display:flex;align-items:center;justify-content:center;height:100vh}
+.card{background:#fff;border:1px solid #DCE5E3;border-radius:14px;padding:28px;max-width:420px;text-align:center}
+h1{color:#0B3F44;font-size:22px;margin:0 0 8px}p{color:#4F6563}
+button{background:#0F5C63;color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:15px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Cannot reach the portal</h1>
+  <p>Check your internet connection. If the server was asleep it can take up to a minute to start; it tries again automatically.</p>
+  <button id="retry">Try again now</button>
+</div>
+<script>
+var target = new URLSearchParams(location.search).get('url');
+function go(){ if (target) location.href = target; }
+document.getElementById('retry').addEventListener('click', go);
+setTimeout(go, 20000);
+</script>
+</body>
+</html>

@@ -10,7 +10,9 @@ const PROFILE_KEY = 'rp_profile';
 const TIMEOUT_MS = 20000;
 
 // Access token: memory only (15 minutes). Refresh token: Android Keystore via
-// SecureStore on phones; memory only in a browser, never localStorage.
+// SecureStore on phones. In a browser (website, Windows app) the server keeps it
+// in an HttpOnly cookie that scripts cannot read; nothing goes in localStorage.
+const COOKIE = 'cookie'; // marker: the browser holds the refresh token as a cookie
 let accessToken = null;
 let refreshToken = null;
 let onSessionEnded = () => {};
@@ -25,12 +27,19 @@ const store = {
 
 export const session = {
   async load() {
+    if (isWeb) {
+      refreshToken = COOKIE;
+      const ok = await refresh().catch(() => false);
+      if (!ok) refreshToken = null;
+      return { hasSession: ok, profile: null };
+    }
     refreshToken = await store.get(REFRESH_KEY);
     const p = await store.get(PROFILE_KEY);
     try { return { hasSession: Boolean(refreshToken), profile: p ? JSON.parse(p) : null }; } catch { return { hasSession: Boolean(refreshToken), profile: null }; }
   },
   async save(s, profile) {
     accessToken = s.accessToken;
+    if (isWeb) { refreshToken = COOKIE; return; }
     refreshToken = s.refreshToken;
     await store.set(REFRESH_KEY, s.refreshToken);
     if (profile) await this.saveProfile(profile);
@@ -73,10 +82,12 @@ async function rawFetch(method, path, body, { auth = true, idempotencyKey } = {}
       signal: ctrl.signal,
       headers: {
         'Content-Type': 'application/json',
+        ...(isWeb ? { 'X-Rahini-Client': 'web' } : {}),
         ...(auth && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})
       },
-      body: body ? JSON.stringify(body) : undefined
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin'
     });
   } finally {
     clearTimeout(t);
@@ -90,11 +101,12 @@ async function refresh() {
   if (!refreshing) {
     refreshing = (async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const res = await rawFetch('POST', '/auth/refresh', { refreshToken }, { auth: false });
+        const res = await rawFetch('POST', '/auth/refresh', isWeb ? {} : { refreshToken }, { auth: false });
         if (res.status === 409) { await new Promise((r) => setTimeout(r, 400)); continue; }
         if (!res.ok) return false;
         const s = await res.json();
         accessToken = s.accessToken;
+        if (isWeb) { refreshToken = COOKIE; return true; }
         refreshToken = s.refreshToken;
         await store.set(REFRESH_KEY, s.refreshToken);
         return true;
@@ -152,5 +164,5 @@ export async function api(method, path, body, opts = {}) {
 
 export async function logout() {
   const rt = await session.clear();
-  if (rt) rawFetch('POST', '/auth/logout', { refreshToken: rt }, { auth: false }).catch(() => {});
+  if (rt) rawFetch('POST', '/auth/logout', isWeb ? {} : { refreshToken: rt }, { auth: false }).catch(() => {});
 }

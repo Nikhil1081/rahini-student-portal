@@ -18,7 +18,8 @@ export function AuthProvider({ children }) {
     (async () => {
       const { hasSession, profile } = await session.load().catch(() => ({ hasSession: false, profile: null }));
       if (hasSession && profile) setUser(profile);
-      setReady(true);
+      // In a browser there is no cached profile: wait for /me rather than flash the login screen.
+      if (!(hasSession && !profile)) setReady(true);
       if (!hasSession) return;
       try {
         const data = await api('GET', '/me');
@@ -30,6 +31,8 @@ export function AuthProvider({ children }) {
         if (e.code === 'service_paused') return;
         if (e.status === 401 || e.status === 403) setUser(null);
         else setOffline(true); // keep the cached profile; screens retry on their own
+      } finally {
+        setReady(true);
       }
     })();
   }, []);

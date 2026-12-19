@@ -9,3 +9,6 @@ loadtest/fixtures.json
 loadtest/results/server.log
 loadtest/results/smtp-sink.log
 backend/.env
+backend/web-dist/
+desktop/dist/
+mobile/.expo/

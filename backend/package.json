@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "check": "node --check src/server.js"
+    "check": "node --check src/server.js",
+    "postinstall": "node scripts/build-web.mjs",
+    "build:web": "BUILD_WEB=1 node scripts/build-web.mjs"
   },
   "engines": {
     "node": ">=20"

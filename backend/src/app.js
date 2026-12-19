@@ -3,6 +3,10 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { webSession } from './webSession.js';
 import { config } from './config.js';
 import { pool, system } from './db.js';
 import { measure } from './metrics.js';
@@ -20,6 +24,12 @@ const scrub = (s) => String(s || '')
   .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<email>')
   .replace(/\+?\d{10,13}/g, '<number>')
   .slice(0, 500);
+
+// The website: the same app as the APK, built for browsers (web-dist/), served
+// from this server so the site and the API share one origin.
+const WEB_DIR = process.env.WEB_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web-dist');
+const WEB_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
+  "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
 export function createApp() {
   const app = express();
@@ -61,6 +71,7 @@ export function createApp() {
   // A broad per-IP ceiling (generous: a college may share one public IP).
   app.use(limit({ name: 'ip', windowMs: 60000, max: 1200 }));
 
+  app.use('/api', webSession);
   app.use('/api/auth', auth);
   app.use('/api/admin', priority('normal'), admin);
   app.use('/api/download', download);
@@ -68,7 +79,23 @@ export function createApp() {
   app.use('/api/files', files);
   app.use('/api/v1/service', priority('normal'), service);
   app.use('/api', priority('normal'), student);
+  const hasWeb = existsSync(path.join(WEB_DIR, 'index.html'));
+  const sendIndex = (req, res) => {
+    res.set('Content-Security-Policy', WEB_CSP);
+    res.set('Cache-Control', 'no-cache');
+    res.set('Referrer-Policy', 'same-origin');
+    res.sendFile(path.join(WEB_DIR, 'index.html'));
+  };
+  if (hasWeb) {
+    app.get(['/', '/index.html'], sendIndex);
+    app.use(express.static(WEB_DIR, {
+      index: false,
+      setHeaders(res, p) { res.setHeader('Cache-Control', /[\\/]_expo[\\/]|[\\/]assets[\\/]/.test(p) ? 'public, max-age=31536000, immutable' : 'no-cache'); }
+    }));
+  }
   app.use('/', pages);
+  // Any other browser address opens the website (it handles its own screens).
+  if (hasWeb) app.get(/^\/(?!api\/).*/, (req, res, next) => (req.accepts('html') ? sendIndex(req, res) : next()));
 
   app.use((req, res) => res.status(404).json({ error: 'Not found.' }));
 

@@ -1,0 +1,47 @@
+# Builds the Windows app (desktop/) on a Windows runner and publishes the
+# installer and the portable .exe as a GitHub release.
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/windows-exe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Build installer and portable .exe
+        run: npx electron-builder --win portable nsis --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: List output
+        run: Get-ChildItem dist -Filter *.exe | Format-Table Name, Length
+        shell: pwsh
+      - name: Publish as GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-build-${{ github.run_number }}
+          name: Windows app build ${{ github.run_number }}
+          body: |
+            Rahini Student Portal for Windows 10/11 (64-bit).
+            - Rahini-Student-Portal-<version>-setup.exe: installer (Start menu and desktop shortcut)
+            - Rahini-Student-Portal-<version>-portable.exe: single file, no installation
+            Opens https://rahini-api.onrender.com/ in its own window.
+          files: |
+            desktop/dist/*-setup.exe
+            desktop/dist/*-portable.exe

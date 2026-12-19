@@ -65,7 +65,7 @@ export function StaffHome({ navigation }) {
 
       {!c ? <Skeleton lines={8} /> : (
         <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 }}>
             <StatCard label="Existing students" value={c.totalExistingStudents} onPress={go('ExistingStudents', { data: scope })} />
             <StatCard label="Referred students" value={c.totalReferredStudents} onPress={toTable2({})} />
             <StatCard label="Interested" value={c.interested} hint="not yet contacted" onPress={toTable2({ admission: 'interested' })} />

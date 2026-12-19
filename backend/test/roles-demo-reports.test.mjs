@@ -33,6 +33,14 @@ Object.assign(process.env, {
   API_PUBLIC_URL: 'http://test.local', RATE_LIMIT_MULTIPLIER: '1'
 });
 
+// A stand-in website build, to test that the server serves it.
+const { mkdtempSync, writeFileSync, mkdirSync } = await import('node:fs');
+const WEB = mkdtempSync('/tmp/rahini-web-');
+writeFileSync(`${WEB}/index.html`, '<!doctype html><div id="root"></div><script src="/_expo/static/js/web/app.js" defer></script>');
+mkdirSync(`${WEB}/_expo/static/js/web`, { recursive: true });
+writeFileSync(`${WEB}/_expo/static/js/web/app.js`, 'console.log(1)');
+process.env.WEB_DIR = WEB;
+
 const raw = new pg.Pool({ connectionString: DB, max: 3 });
 await raw.query('drop schema public cascade; create schema public;');
 
@@ -455,4 +463,39 @@ test('removing demo data deletes only demonstration records; real records untouc
   const v = (await call('GET', `/api/staff/reports/${S.report.id}/versions`, { token: S.owner })).data.items.find((x) => x.frozen);
   const snap = await call('GET', `/api/staff/reports/${S.report.id}/versions/${v.id}`, { token: S.admin });
   assert.equal(snap.data.data.detailed.length > 0, true);
+});
+
+test('website: served from the API origin with a strict policy; browser sessions use an HttpOnly cookie', async () => {
+  const home = await call('GET', '/');
+  assert.equal(home.status, 200);
+  assert.match(home.text, /id="root"/);
+  assert.match(home.headers.get('content-security-policy'), /script-src 'self'/);
+  const js = await call('GET', '/_expo/static/js/web/app.js');
+  assert.match(js.headers.get('cache-control'), /immutable/);
+  assert.match(await (await fetch(`${base}/some/screen`, { headers: { accept: 'text/html' } })).text(), /id="root"/, 'deep links open the site');
+  assert.equal((await call('GET', '/api/nope')).status, 404, 'API paths are not swallowed');
+
+  const web = { 'x-rahini-client': 'web' };
+  const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', ...web }, body: JSON.stringify({ email: 'real.student@example.com', password: 'Student123' }) });
+  const body = await login.json();
+  assert.equal(login.status, 200);
+  assert.equal(body.refreshToken, undefined, 'refresh token never reaches page scripts');
+  assert.ok(body.accessToken && body.cookieSession);
+  const set = login.headers.get('set-cookie');
+  assert.match(set, /rahini_rt=[A-Za-z0-9_-]+; Path=\/api\/auth; HttpOnly; SameSite=Strict/);
+  const cookie = set.split(';')[0];
+  const r = await fetch(`${base}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...web }, body: '{}' });
+  const rb = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(rb));
+  assert.ok(rb.accessToken && rb.refreshToken === undefined);
+  const next = r.headers.get('set-cookie').split(';')[0];
+  assert.notEqual(next, cookie, 'rotated');
+  const reuse = await fetch(`${base}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...web }, body: '{}' });
+  assert.ok([401, 409].includes(reuse.status), 'old cookie cannot be replayed');
+  const out = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: next, ...web }, body: '{}' });
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await fetch(`${base}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: next, ...web }, body: '{}' })).status, 401, 'logged out');
+  // Phones are unchanged: the token stays in the response body.
+  const phone = await call('POST', '/api/auth/login', { body: { email: 'real.student@example.com', password: 'Student123' } });
+  assert.ok(phone.data.refreshToken);
 });

@@ -188,7 +188,7 @@ export function LinkButton({ title, onPress, color = colors.brand }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingBottom: 40 },
+  content: { padding: 20, paddingBottom: 40, width: '100%', maxWidth: 1180, alignSelf: 'center' },
   eyebrow: { color: colors.accent, fontWeight: '700', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
   h1: { color: colors.brandInk, fontSize: 26, fontWeight: '700' },
   card: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 18, marginBottom: 14 },

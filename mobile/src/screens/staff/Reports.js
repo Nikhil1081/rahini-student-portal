@@ -197,7 +197,7 @@ export function ReportEditorScreen({ route, navigation }) {
 
       <SectionTitle>Executive summary</SectionTitle>
       <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>Calculated from the student records{frozen ? ' at finalization' : ''}. These figures cannot be edited by hand.</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 }}>
         <StatCard label="Existing students" value={s.totalExistingStudents} />
         <StatCard label="Referred students" value={s.totalReferredStudents} />
         <StatCard label="Interested" value={s.interested} />
