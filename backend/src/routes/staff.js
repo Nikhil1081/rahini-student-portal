@@ -165,13 +165,13 @@ staff.get('/dashboard', wrap(async (req, res) => {
 staff.get('/referrers', wrap(async (req, res) => {
   const scope = scopeOf(req.query.data);
   const { rows } = await asUser(req, (q) => q(
-    `select r.id, r.full_name, r.student_id, count(*)::int as leads
+    `select r.id, r.full_name, r.student_id, r.email, count(*)::int as leads
      from (select referrer_id, is_demo from referral_registrations
            union all select referrer_id, false from referrals where registered_user_id is null) x
      join users r on r.id = x.referrer_id
      where ${scope === 'demo' ? '(x.is_demo or r.is_demo)' : scope === 'all' ? 'true' : 'not (x.is_demo or r.is_demo)'}
      group by r.id order by lower(r.full_name)`));
-  res.json({ items: rows.map((r) => ({ id: r.id, name: r.full_name, studentId: r.student_id, leads: r.leads })) });
+  res.json({ items: rows.map((r) => ({ id: r.id, name: r.full_name, studentId: r.student_id, email: r.email, leads: r.leads })) });
 }));
 
 /** The Lead Generation Report rows (both sources), server-paged. */
@@ -264,7 +264,7 @@ function formatRow(row, columns) {
 async function sendTableExport(res, { table, format, filters, user, ip }) {
   const spec = TABLE_EXPORTS[table];
   if (!spec || !['csv', 'xlsx', 'pdf'].includes(format)) return res.status(404).json({ error: 'Not found.' });
-  const fakeReq = { query: table === 'leads' ? { sort: 'referral', dir: 'asc', ...(filters || {}) } : (filters || {}) };
+  const fakeReq = { query: table === 'leads' ? { sort: 'referral', dir: 'desc', ...(filters || {}) } : (filters || {}) };
   const p = pageParams(fakeReq, spec.sort, spec.def);
   const params = [];
   const where = spec.where(filters || {}, params);

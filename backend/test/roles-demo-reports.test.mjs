@@ -552,6 +552,9 @@ test('Refer a friend leads are in the report; owner edits course, status, remark
   const refs = (await call('GET', '/api/staff/referrers?data=all', { token: ownerTok })).data.items;
   const a = refs.find((r) => r.name === 'Nikhil Vankala');
   assert.ok(a && a.leads === 2, 'form lead and code lead both counted');
+  assert.equal(a.email, 'student.a@example.com', 'Names list carries the student email');
+  const newest = (await call('GET', '/api/staff/leads?data=all&sort=referral&dir=desc&pageSize=1', { token: ownerTok })).data.items[0];
+  assert.ok(['Coded Friend', 'Balaji Friend'].includes(newest.name), 'newest leads come first');
   const list = await call('GET', `/api/staff/leads?data=all&referrerId=${a.id}`, { token: ownerTok });
   assert.equal(list.data.total, 2);
   const lead = list.data.items.find((x) => x.kind === 'form');

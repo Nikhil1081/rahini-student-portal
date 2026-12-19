@@ -147,7 +147,7 @@ function NamePicker({ open, items, selected, onClose, onApply }) {
   const [q, setQ] = useState('');
   const [ticked, setTicked] = useState(new Set());
   useEffect(() => { if (open) { setTicked(new Set(selected.map((r) => r.id))); setQ(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useMemo(() => (items || []).filter((r) => `${r.name} ${r.studentId || ''}`.toLowerCase().includes(q.trim().toLowerCase())), [items, q]);
+  const list = useMemo(() => (items || []).filter((r) => `${r.name} ${r.studentId || ''} ${r.email || ''}`.toLowerCase().includes(q.trim().toLowerCase())), [items, q]);
   const toggle = (id) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allTicked = ticked.size === 0;
   const Box = ({ on }) => (
@@ -160,7 +160,7 @@ function NamePicker({ open, items, selected, onClose, onApply }) {
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 20 }}>
         <Pressable onPress={() => {}} style={{ backgroundColor: '#FFF', borderRadius: 16, padding: 16, maxWidth: 480, width: '100%', alignSelf: 'center', maxHeight: '88%' }}>
           <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 17, marginBottom: 8 }}>Names (referred by)</Text>
-          <TextInput value={q} onChangeText={setQ} placeholder="Search name or student ID" autoCapitalize="none"
+          <TextInput value={q} onChangeText={setQ} placeholder="Search name, email or student ID" autoCapitalize="none"
             style={{ borderWidth: 1, borderColor: '#8AA4A1', borderRadius: 8, padding: 10, marginBottom: 8, color: colors.text }} />
           <ScrollView style={{ maxHeight: 420 }}>
             <Pressable onPress={() => setTicked(new Set())} accessibilityRole="checkbox" accessibilityState={{ checked: allTicked }}
@@ -173,7 +173,7 @@ function NamePicker({ open, items, selected, onClose, onApply }) {
                 <Box on={ticked.has(r.id)} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontWeight: '600' }}>{r.name}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>{r.studentId || ''} · {r.leads} lead{r.leads === 1 ? '' : 's'}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{[r.email, r.studentId].filter(Boolean).join(' · ')} · {r.leads} lead{r.leads === 1 ? '' : 's'}</Text>
                 </View>
               </Pressable>
             ))}
@@ -208,7 +208,7 @@ export function LeadReportScreen() {
   useEffect(() => { api('GET', '/courses').then((c) => setCourses(Array.isArray(c) ? c : c.items || [])).catch(() => {}); }, []);
 
   const filters = useMemo(() => ({
-    data: SCOPE, sort: 'referral', dir: 'asc',
+    data: SCOPE, sort: 'referral', dir: 'desc', // newest leads first
     ...(who.length ? { referrerId: who.map((r) => r.id).join(',') } : {}),
     ...(from || to ? { range: 'custom', from: from || '', to: to || '' } : {})
   }), [who, from, to]);
