@@ -21,6 +21,9 @@ const CLOSED = "('admission_confirmed', 'not_interested', 'rejected')";
 const COUNSELLED = "('counselling_completed', 'application_submitted', 'admission_confirmed')";
 const APPLIED = "('application_submitted', 'admission_confirmed')";
 
+/** Lead status, set by the owner or administrator in the Final referral report. */
+export const LEAD_STATUSES = { interested: 'Interested', not_interested: 'Not Interested', registered: 'Registered', not_registered: 'Not Registered' };
+
 /** Definitions shown next to the figures, so everyone reads them the same way. */
 export const DEFINITIONS = {
   interested: 'Referred students whose status is still Interested (not yet contacted).',
@@ -149,6 +152,8 @@ export function referredWhere(f, params) {
   if (s) where.push(s);
   if (f.referrerId && UUID_RE.test(f.referrerId)) { params.push(f.referrerId); where.push(`rr.referrer_id = $${params.length}`); }
   if (f.course) { params.push(str(f.course, 20)); where.push(`rr.interested_course_id = $${params.length}`); }
+  const leads = String(f.leadStatus || '').split(',').filter((x) => LEAD_STATUSES[x]);
+  if (leads.length) { params.push(leads); where.push(`rr.lead_status = any($${params.length})`); }
   const statuses = String(f.admission || '').split(',').filter((x) => ADMISSION_STATUSES[x]);
   if (statuses.length) { params.push(statuses); where.push(`rr.admission_status = any($${params.length})`); }
   const today = istDay();
@@ -164,7 +169,7 @@ export function referredWhere(f, params) {
 
 export const REFERRED_SQL = (where, order, tail) => `
   select rr.id, rr.code_used, rr.created_at, rr.enquiry_at, rr.follow_up_date::text as follow_up_date, rr.admission_status,
-         rr.admission_confirmed_at, rr.counsellor_remarks, rr.updated_at, rr.preferred_department, rr.is_demo, rr.status as referral_status,
+         rr.admission_confirmed_at, rr.counsellor_remarks, rr.updated_at, rr.lead_status, rr.preferred_department, rr.is_demo, rr.status as referral_status,
          ic.code as course_code, ic.name as course_name, rr.interested_course_id,
          n.id as new_id, n.student_id as new_student_id, n.full_name as new_name, n.email as new_email, n.mobile_enc as new_mobile, n.created_at as new_created,
          r.id as ref_id, r.student_id as ref_student_id, r.full_name as ref_name, r.email as ref_email, r.mobile_enc as ref_mobile,
@@ -206,6 +211,8 @@ export function mapReferred(r, i, offset = 0) {
     admissionStatusLabel: ADMISSION_STATUSES[r.admission_status],
     admissionConfirmedAt: r.admission_confirmed_at,
     remarks: r.counsellor_remarks || '',
+    leadStatus: r.lead_status,
+    leadStatusLabel: LEAD_STATUSES[r.lead_status] || 'Interested',
     updatedAt: r.updated_at,
     isDemo: r.is_demo
   };

@@ -105,23 +105,46 @@ function people(r, n, taken) {
   return out;
 }
 
-/** The full demonstration data set, computed relative to `now`. */
+/** Version of the generator. When it changes, the server replaces old demo records once (see server.js). */
+export const DEMO_VERSION = 2;
+
+const DAY = 86400000;
+// A time of day in IST (hours 9.5 to 18.5), moved off Sundays: offices are closed.
+function officeTime(r, dayStr) {
+  let d = new Date(`${dayStr}T00:00:00Z`);
+  if (d.getUTCDay() === 0) d = new Date(d.getTime() + DAY); // Sunday → Monday
+  const mins = 570 + Math.floor(r() * 540); // 09:30 to 18:30
+  return new Date(d.getTime() + mins * 60000 - 330 * 60000); // IST → UTC
+}
+
+/**
+ * The full demonstration data set, relative to `now`, on a logical timeline:
+ * - existing students joined in the July–September admission season of the
+ *   last two intakes (18 in the earlier intake, 12 in the latest);
+ * - each one's 10 referrals are spread evenly from about three weeks after
+ *   they joined up to today, so referrals fall in many different months
+ *   (and a few today and yesterday), on working days, in office hours;
+ * - enquiry comes before the referral, the friend's registration follows
+ *   within two days, and the next follow-up is due 3–10 days after the last
+ *   contact (older leads have a re-contact date around now).
+ */
 export function buildDemoSet(now = new Date()) {
   const r = rng(20261219);
   const taken = new Set();
   const today = istDay(now);
   const nowMs = now.getTime();
-  const DAY = 86400000;
   const existingPeople = people(r, DEMO_EXISTING, taken);
   const referredPeople = people(r, DEMO_REFERRED, taken);
-
-  // Academic year starts in June. Year of study follows from the joining date.
+  const [ty, tm] = today.split('-').map(Number);
+  const latestIntake = tm >= 10 ? ty : ty - 1; // the intake season has finished
   const ayStart = (d) => { const [y, m] = istDay(d).split('-').map(Number); return m >= 6 ? y : y - 1; };
   const currentAy = ayStart(now);
 
   const existing = existingPeople.map((p, i) => {
     const n = String(i + 1).padStart(3, '0');
-    const created = new Date(nowMs - (180 + Math.floor(r() * 240)) * DAY - Math.floor(r() * 8) * 3600000);
+    const intake = i < 18 ? latestIntake - 1 : latestIntake;
+    const dayInSeason = Math.floor(r() * 92); // 1 July + 0..91 days
+    const created = officeTime(r, istDay(new Date(Date.UTC(intake, 6, 1) + dayInSeason * DAY)));
     const year = Math.max(1, Math.min(3, currentAy - ayStart(created) + 1));
     const [courseId] = COURSES[i % COURSES.length];
     return {
@@ -133,24 +156,29 @@ export function buildDemoSet(now = new Date()) {
       academicYear: `${currentAy}-${String((currentAy + 1) % 100).padStart(2, '0')} · Year ${year}`,
       referralCode: `DEMO${n}`,
       createdAt: created,
-      updatedAt: new Date(Math.min(nowMs - DAY, created.getTime() + Math.floor(r() * 60) * DAY))
+      updatedAt: new Date(Math.min(nowMs - DAY, created.getTime() + (5 + Math.floor(r() * 40)) * DAY))
     };
   });
 
   const referred = referredPeople.map((p, j) => {
-    const ref = existing[Math.floor(j / DEMO_PER_REFERRER)];
+    const i = Math.floor(j / DEMO_PER_REFERRER);
+    const k = j % DEMO_PER_REFERRER;
+    const ref = existing[i];
     const n = String(j + 1).padStart(3, '0');
-    const earliest = Math.max(ref.createdAt.getTime() + 14 * DAY, nowMs - 150 * DAY);
-    let at = earliest + Math.pow(r(), 0.7) * (nowMs - earliest - 3600000); // more recent referrals
-    if (j % 29 === 0) at = Math.max(new Date(`${today}T00:30:00+05:30`).getTime(), nowMs - 2 * 3600000); // some today
-    else if (j % 31 === 1) at = new Date(`${addDays(today, -1)}T${String(10 + (j % 8)).padStart(2, '0')}:15:00+05:30`).getTime(); // some yesterday
-    const referralAt = new Date(Math.min(at, nowMs - 60000));
-    const enquiryAt = new Date(Math.max(ref.createdAt.getTime() + DAY, referralAt.getTime() - Math.floor(r() * 3) * DAY - Math.floor(r() * 5) * 3600000));
-    const registeredAt = new Date(Math.min(nowMs - 30000, referralAt.getTime() + Math.floor(r() * 90) * 60000));
-    const refDay = istDay(referralAt);
-    let follow = addDays(today, Math.floor(r() * 25) - 10);
-    if (follow <= refDay) follow = addDays(refDay, 1 + Math.floor(r() * 5));
-    const [courseId, dept] = pick(r, COURSES);
+    // Ten equal slices between "settled in" and today; one referral in each slice.
+    const startMs = ref.createdAt.getTime() + 21 * DAY;
+    const slice = (nowMs - startMs) / DEMO_PER_REFERRER;
+    let day = istDay(new Date(startMs + slice * (k + 0.15 + r() * 0.7)));
+    if (k === 9 && i % 3 === 0) day = today; // some referrals today
+    else if (k === 9 && i % 3 === 1) day = addDays(today, -1); // and yesterday
+    let referralAt = officeTime(r, day);
+    if (referralAt.getTime() > nowMs - 60000) referralAt = new Date(nowMs - (30 + Math.floor(r() * 90)) * 60000);
+    const enquiryAt = new Date(Math.max(ref.createdAt.getTime() + DAY, referralAt.getTime() - Math.floor(r() * 4) * DAY - Math.floor(r() * 3) * 3600000));
+    const registeredAt = new Date(Math.min(nowMs - 30000, referralAt.getTime() + Math.floor(r() * 48 * 60) * 60000));
+    // Next follow-up: 3–10 days after the referral; for older leads, a re-contact date around now.
+    let follow = addDays(istDay(referralAt), 3 + Math.floor(r() * 8));
+    if (follow < addDays(today, -14)) follow = addDays(today, Math.floor(r() * 29) - 7);
+    const [courseId, dept] = r() < 0.5 ? COURSES.find((c) => c[0] === ref.courseId) : pick(r, COURSES); // friends often pick the same course
     return {
       studentId: `RPMC-DEMO-R${n}`,
       fullName: p.name,
@@ -212,6 +240,8 @@ export async function seedDemoData({ actorId = null, actor = 'system', ip = null
     const status = await demoStatus(q);
     await q(`insert into app_settings (key, value) values ('demo_data_last_seeded', $1)
              on conflict (key) do update set value = excluded.value, updated_at = now()`, [JSON.stringify(new Date().toISOString())]);
+    await q(`insert into app_settings (key, value) values ('demo_data_version', $1)
+             on conflict (key) do update set value = excluded.value, updated_at = now()`, [JSON.stringify(DEMO_VERSION)]);
     await audit(q, { actorId, actor, ip, action: 'demo_data_generated', details: { created, ...status.counts } });
     return { created, ...status.counts, checks: status.checks };
   });

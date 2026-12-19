@@ -11,12 +11,51 @@ import { CalendarModal, Chip, ChipRow, fmtDate, openLink } from './common';
 const SCOPE = 'all'; // real and demo records together; the server keeps them apart when needed
 const COLS = [
   { key: 'serial', label: 'SL NO', width: 64 },
-  { key: 'name', label: 'LEAD NAME', width: 180 },
-  { key: 'email', label: 'EMAIL ID', width: 260 },
+  { key: 'name', label: 'LEAD NAME', width: 160 },
+  { key: 'email', label: 'EMAIL ID', width: 230 },
   { key: 'phone', label: 'MOBILE NO', width: 130 },
-  { key: 'interestedCourse', label: 'COURSE INTERESTED', width: 240 },
-  { key: 'remarks', label: 'REMARKS', width: 260 }
+  { key: 'interestedCourse', label: 'COURSE INTERESTED', width: 190 },
+  { key: 'remarks', label: 'REMARKS', width: 200 },
+  { key: 'leadStatus', label: 'STATUS', width: 170 }
 ];
+const STATUSES = [['interested', 'Interested'], ['not_interested', 'Not Interested'], ['registered', 'Registered'], ['not_registered', 'Not Registered']];
+const tone = (s) => (s === 'registered' ? colors.good : s === 'not_interested' || s === 'not_registered' ? colors.bad : colors.brandInk);
+
+/** The STATUS cell: a drop-down list of values, saved straight to the record. */
+function StatusCell({ row, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function choose(value) {
+    setOpen(false);
+    if (value === row.leadStatus) return;
+    setBusy(true); setErr('');
+    try { onSaved(await api('PATCH', `/staff/referred-students/${row.id}`, { leadStatus: value })); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  return (
+    <View style={{ width: 170, padding: 6 }}>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Status for ${row.name}`}
+        style={{ borderWidth: 1, borderColor: tone(row.leadStatus), borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFF' }}>
+        <Text style={{ color: tone(row.leadStatus), fontWeight: '700', fontSize: 13 }}>{busy ? 'Saving…' : row.leadStatusLabel || 'Interested'}</Text>
+        <Text style={{ color: colors.muted }}>▾</Text>
+      </Pressable>
+      {err ? <Text style={{ color: colors.bad, fontSize: 11 }}>{err}</Text> : null}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#FFF', borderRadius: 14, padding: 12, maxWidth: 340, width: '100%', alignSelf: 'center' }}>
+            <Text style={{ color: colors.brandInk, fontWeight: '800', fontSize: 16, padding: 6 }}>{row.name}</Text>
+            {STATUSES.map(([v, l]) => (
+              <Pressable key={v} onPress={() => choose(v)} accessibilityRole="button"
+                style={{ paddingVertical: 12, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: v === row.leadStatus ? colors.soft : '#FFF' }}>
+                <Text style={{ color: tone(v), fontWeight: '700' }}>{v === row.leadStatus ? '✓ ' : ''}{l}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
 const PAGE = 100;
 
 function Box({ label, value, onPress, onClear }) {
@@ -128,7 +167,9 @@ export function LeadReportScreen() {
             {data.items.length === 0 ? <Text style={{ padding: 12, color: colors.muted }}>No leads for this selection.</Text> : null}
             {data.items.map((r, i) => (
               <View key={r.id} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: i % 2 ? '#FBFAF7' : '#FFF' }}>
-                {COLS.map((c) => <Text key={c.key} selectable numberOfLines={3} style={{ width: c.width, padding: 8, color: colors.text, fontSize: 13 }}>{String(r[c.key] ?? '') || '—'}</Text>)}
+                {COLS.map((c) => (c.key === 'leadStatus'
+                  ? <StatusCell key={c.key} row={r} onSaved={(u) => setData((d) => ({ ...d, items: d.items.map((x) => (x.id === u.id ? { ...x, leadStatus: u.leadStatus, leadStatusLabel: u.leadStatusLabel } : x)) }))} />
+                  : <Text key={c.key} selectable numberOfLines={3} style={{ width: c.width, padding: 8, color: colors.text, fontSize: 13 }}>{String(r[c.key] ?? '') || '—'}</Text>))}
               </View>
             ))}
           </View>

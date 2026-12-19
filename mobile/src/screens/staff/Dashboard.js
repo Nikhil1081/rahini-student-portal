@@ -5,8 +5,8 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
-import { Card, Msg, Screen, SectionTitle, Skeleton, colors } from '../../ui';
-import { BarList, Columns, DateFilter, StatCard, fmtDate } from './common';
+import { Msg, Screen, SectionTitle, Skeleton, colors } from '../../ui';
+import { DateFilter, StatCard, fmtDate } from './common';
 import { MfaSetup } from '../admin';
 
 const LOGO = require('../../../assets/logo.png');
@@ -22,8 +22,6 @@ function MenuItem({ title, desc, onPress }) {
 }
 
 const pct = (v) => `${v}%`;
-const shortDay = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function StaffHome({ navigation }) {
   const { user, refresh } = useAuth();
@@ -80,19 +78,11 @@ export function StaffHome({ navigation }) {
             <StatCard label="This month" value={c.monthReferrals} />
           </View>
 
-          <SectionTitle>Daily referral trend</SectionTitle>
-          <Card><Columns points={d.charts.daily.map((x) => ({ label: shortDay(x.day), value: x.referrals }))} /></Card>
-          <SectionTitle>Course-wise admission interest</SectionTitle>
-          <Card><BarList rows={d.charts.byCourse.map((x) => ({ label: `${x.course} ${x.name ? `· ${x.name}` : ''}`, value: x.referrals, second: x.confirmed }))} /></Card>
-          <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 14 }}>
-            Interested = not yet contacted. Contacted = any status after Interested. Counselling completed and applications count students who reached that stage or later.
-          </Text>
         </>
       )}
 
       <SectionTitle>Records and reports</SectionTitle>
       <MenuItem title="FINAL REFERRAL REPORT" desc="Lead generation report: choose names and dates, download Excel or CSV" onPress={go('Reports')} />
-      <MenuItem title="Two-factor sign-in" desc="Protect this account with an authenticator app" onPress={go('StaffSecurity')} />
       {user.isAdmin ? (
         <>
           <SectionTitle>Administration (super administrator only)</SectionTitle>

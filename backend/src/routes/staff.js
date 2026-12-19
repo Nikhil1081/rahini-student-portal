@@ -22,7 +22,7 @@ import { RANGES, fmtDate, fmtDateTime, istDay, resolveRange } from '../dates.js'
 import { toCsv, toPdf, toXlsx } from '../exporters.js';
 import { WATERMARK, reportCsv, reportHtml, reportPdf, reportView, reportXlsx } from '../reportExport.js';
 import {
-  ADMISSION_STATUSES, DEFINITIONS, EXISTING_SORT, EXISTING_SQL, REFERRED_SORT, REFERRED_SQL, dashboard, existingWhere, mapExisting,
+  ADMISSION_STATUSES, DEFINITIONS, LEAD_STATUSES, EXISTING_SORT, EXISTING_SQL, REFERRED_SORT, REFERRED_SQL, dashboard, existingWhere, mapExisting,
   mapReferred, referredWhere, reportData, scopeOf
 } from '../staffData.js';
 
@@ -41,12 +41,12 @@ const PERMISSIONS = {
 };
 
 staff.get('/permissions', (req, res) => res.json({
-  role: req.user.role, permissions: PERMISSIONS[req.user.role] || [], admissionStatuses: ADMISSION_STATUSES, ranges: RANGES, definitions: DEFINITIONS,
+  role: req.user.role, permissions: PERMISSIONS[req.user.role] || [], admissionStatuses: ADMISSION_STATUSES, leadStatuses: LEAD_STATUSES, ranges: RANGES, definitions: DEFINITIONS,
   today: istDay(), timezone: 'Asia/Kolkata'
 }));
 
 function filtersFrom(src) {
-  const keys = ['data', 'q', 'course', 'status', 'year', 'hasReferrals', 'referrerId', 'admission', 'followup', 'dateField', 'range', 'from', 'to', 'sort', 'dir', 'id'];
+  const keys = ['data', 'q', 'course', 'status', 'year', 'hasReferrals', 'referrerId', 'admission', 'leadStatus', 'followup', 'dateField', 'range', 'from', 'to', 'sort', 'dir', 'id'];
   return Object.fromEntries(keys.filter((k) => src?.[k] !== undefined && src[k] !== '').map((k) => [k, str(src[k], 300)]));
 }
 const scopeInfo = (f) => { const s = scopeOf(f.data); return { scope: s, demoIncluded: s !== 'real' }; };
@@ -112,9 +112,13 @@ staff.patch('/referred-students/:id', wrap(async (req, res) => {
     set.follow_up_date = b.followUpDate;
   }
   if (b.remarks !== undefined) set.counsellor_remarks = str(b.remarks, 1000) || null;
+  if (b.leadStatus !== undefined) {
+    if (!LEAD_STATUSES[b.leadStatus]) return bad(res, 'Choose Interested, Not Interested, Registered or Not Registered.');
+    set.lead_status = b.leadStatus;
+  }
   if (!Object.keys(set).length) return bad(res, 'Nothing to change.');
   const out = await asUser(req, async (q) => {
-    const before = (await q(`select id, admission_status, follow_up_date::text as follow_up_date, counsellor_remarks, is_demo from referral_registrations where id = $1 for update`, [req.params.id])).rows[0];
+    const before = (await q(`select id, admission_status, follow_up_date::text as follow_up_date, counsellor_remarks, lead_status, is_demo from referral_registrations where id = $1 for update`, [req.params.id])).rows[0];
     if (!before) return null;
     const cols = Object.keys(set);
     const vals = Object.values(set);
@@ -125,9 +129,13 @@ staff.patch('/referred-students/:id', wrap(async (req, res) => {
       await audit(q, { ...who(req), action: 'admission_status_changed', targetType: 'referral_registration', targetId: req.params.id,
         details: roleDetail(req, { from: changes.admission_status.from, to: changes.admission_status.to, demo: before.is_demo }) });
     }
-    if (Object.keys(changes).some((k) => k !== 'admission_status')) {
+    if (changes.lead_status) {
+      await audit(q, { ...who(req), action: 'lead_status_changed', targetType: 'referral_registration', targetId: req.params.id,
+        details: roleDetail(req, { from: changes.lead_status.from, to: changes.lead_status.to, demo: before.is_demo }) });
+    }
+    if (Object.keys(changes).some((k) => !['admission_status', 'lead_status'].includes(k))) {
       await audit(q, { ...who(req), action: 'student_record_modified', targetType: 'referral_registration', targetId: req.params.id,
-        details: roleDetail(req, { fields: Object.keys(changes).filter((k) => k !== 'admission_status'), demo: before.is_demo }) });
+        details: roleDetail(req, { fields: Object.keys(changes).filter((k) => !['admission_status', 'lead_status'].includes(k)), demo: before.is_demo }) });
     }
     const row = (await q(REFERRED_SQL('rr.id = $1', 'rr.id', ''), [req.params.id])).rows[0];
     return mapReferred(row, 0);
@@ -167,7 +175,7 @@ const TABLE_EXPORTS = {
   leads: {
     title: 'LEAD GENERATION REPORT', sort: REFERRED_SORT, def: 'referral', sql: REFERRED_SQL, where: referredWhere, map: mapReferred,
     columns: [['serial', 'SL NO', 6], ['name', 'LEAD NAME', 20], ['email', 'EMAIL ID', 28], ['phone', 'MOBILE NO', 15],
-      ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 34]]
+      ['interestedCourse', 'COURSE INTERESTED', 28], ['remarks', 'REMARKS', 34], ['leadStatusLabel', 'STATUS', 16]]
   },
   existing: {
     title: 'Existing Rahini College students', sort: EXISTING_SORT, def: 'registered', sql: EXISTING_SQL, where: existingWhere, map: mapExisting,
