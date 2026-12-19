@@ -14,7 +14,7 @@ import { publicUser } from '../users.js';
 import { blockWhenPaused } from '../pause.js';
 
 export const student = Router();
-const asCaller = (req, fn) => withContext(req.user.ctx, req.user.sub, fn);
+const asCaller = (req, fn) => withContext(req.user.ctx, req.user.sub, fn, req.user.institutionId);
 const perUser = limit({ name: 'user', windowMs: 60000, max: 120, by: 'user' });
 
 /* ---------- Public ---------- */
@@ -28,7 +28,7 @@ student.get('/courses', wrap(async (req, res) => {
 student.get('/referral-codes/:code', blockWhenPaused, limit({ name: 'code-check', windowMs: 60000, max: 30 }), wrap(async (req, res) => {
   const code = str(req.params.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const { rows } = await withContext('auth', null, (q) => q(
-    "select 1 from users where referral_code = $1 and role = 'student' and status = 'active'", [code]));
+    "select 1 from users where referral_code = $1 and role = 'student' and status = 'active' and not is_demo", [code]));
   const on = (await withContext('system', null, (q) => q("select value from app_settings where key = 'referral_program_enabled'"))).rows[0]?.value !== false;
   res.json({ valid: on && rows.length > 0 });
 }));
@@ -71,11 +71,11 @@ student.post('/me/password', requireAuth, limit({ name: 'pw-change', windowMs: 1
   if (!ok) return bad(res, 'Your current password is not correct.');
   const hash = await hashPassword(next);
   const session = await withContext('auth', null, async (q) => {
-    await q('update users set password_hash = $2, password_changed_at = now() where id = $1', [u.id, hash]);
+    await q('update users set password_hash = $2, password_changed_at = now(), must_change_password = false where id = $1', [u.id, hash]);
     await revokeAllSessions(q, u.id);
     const fresh = (await q('select * from users where id = $1', [u.id])).rows[0];
     await enqueueEmail(q, 'password_changed', u.email, { name: u.full_name, when: new Date().toUTCString() });
-    await audit(q, { actorId: u.id, actor: req.user.isAdmin ? 'admin' : 'user', action: 'password_changed', targetType: 'user', targetId: u.id, ip: req.ip });
+    await audit(q, { actorId: u.id, actor: req.user.actor, action: 'password_changed', details: { role: req.user.role }, targetType: 'user', targetId: u.id, ip: req.ip });
     return createSession(q, fresh, meta(req)); // keep this device signed in, end the others
   });
   invalidateUser(u.id);
@@ -84,7 +84,7 @@ student.post('/me/password', requireAuth, limit({ name: 'pw-change', windowMs: 1
 
 /* ---------- Notices ---------- */
 student.get('/notices', requireAuth, perUser, wrap(async (req, res) => {
-  const audiences = req.user.isAdmin ? ['all', 'students', 'staff'] : ['all', 'students'];
+  const audiences = req.user.isStaff ? ['all', 'students', 'staff'] : ['all', 'students'];
   const { rows } = await query(
     'select id, title, body, audience, published_at from notices where audience = any($1) order by published_at desc limit 50', [audiences]);
   res.json(rows.map((n) => ({ id: n.id, title: n.title, body: n.body, audience: n.audience, publishedAt: n.published_at })));

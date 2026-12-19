@@ -27,7 +27,7 @@ and a real SMTP server), unless marked otherwise.
 - **Administrator two-factor secret**: AES-256-GCM.
 - **Reset and verification links**: 256-bit random tokens, stored as SHA-256, single use, 15 minutes (reset) or 24 hours (verification).
 - **Queued emails**: recipient and content are encrypted in the job table and deleted after sending.
-- **Exports**: administrator only, audit-logged, CSV cells protected against formula injection, download links valid 2 minutes and once.
+- **Exports**: super administrator and college owner only, audit-logged (with role), CSV cells protected against formula injection, download links valid 2 minutes and once.
 - **Transport**: HTTPS (Render TLS), HSTS in production.
 
 ## Administrator account
@@ -37,6 +37,47 @@ and a real SMTP server), unless marked otherwise.
 - Admin sessions last 1 day (students 30 days).
 - Every admin action is in the audit log (Admin > Security).
 - Break-glass: `ADMIN_PASSWORD_FORCE_RESET=true` or `ADMIN_MFA_RESET=true` for one restart, both audit-logged. No hidden accounts or back doors exist.
+
+## Roles (SUPER_ADMIN, COLLEGE_OWNER, STUDENT)
+
+| | Super administrator (`ADMIN_EMAIL`) | Rahini College owner (`OWNER_EMAIL`) | Student |
+|---|---|---|---|
+| Owner dashboard, both tables, contact details | ✓ | ✓ | – |
+| Update admission status, follow-up dates, counselling remarks | ✓ | ✓ | – |
+| Final referral report: edit, approve, finalize, reopen, print, export | ✓ | ✓ | – |
+| Delete or suspend students, demo data, users and roles | ✓ | – | – |
+| Settings, pause switch, API keys, health, audit log, sign-in history | ✓ | – | – |
+| Own profile, referral link, own referral statistics | ✓ | ✓ | ✓ |
+
+- Enforced three times: route middleware (`requireAdmin`, `requireStaff`), a
+  separate database context per role, and row-level security policies. The
+  owner context (`app.ctx = 'owner'`) can only **read** students and referrals of
+  its own institution, **update** admission tracking and its own account, and
+  work on reports. It cannot delete anything, read API keys, sessions, settings,
+  jobs or the audit log (it can only add audit entries), or change its role:
+  the database refuses these even if the API had a bug (tests cover each one).
+- Roles are fixed by configuration. At every start-up any account other than
+  `ADMIN_EMAIL` holding `admin`, or other than `OWNER_EMAIL` holding `owner`, is
+  demoted. Nobody can promote an account from the app.
+- Owner account: created at start-up with no usable password and a single-use
+  invitation link (72 hours) to choose one. Optionally `OWNER_TEMP_PASSWORD`
+  (environment only) allows one sign-in and forces a change first. Password
+  resets never change the role. Two-factor sign-in is available
+  (`OWNER_REQUIRE_MFA=true` makes it compulsory). Owner sessions last one day.
+- The pause switch stops the owner as well as students; only the super
+  administrator keeps access.
+
+## Demonstration data
+
+- 30 existing + 300 referred fictional students, `is_demo = true`, reserved
+  domains (`@demo.example.com`, `@demo.example.org`), non-dialable `+91 0000x`
+  numbers. They cannot sign in (no usable password; login, refresh and every
+  request refuse `is_demo`), never receive email (refused when queued), and
+  their referral codes are refused at registration and on the public page.
+- Real figures exclude them by default; the app shows a DEMO MODE banner and
+  every export containing them is watermarked “DEMO DATA — NOT FOR OFFICIAL USE”.
+- Removal (super administrator, typed confirmation) deletes only rows that are
+  both `is_demo` and on the demo domains, and is audit-logged.
 
 ## Service pause (contract control)
 

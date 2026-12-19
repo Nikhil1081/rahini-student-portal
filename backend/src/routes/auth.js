@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { withContext } from '../db.js';
 import { emailIndex, encrypt, mobileIndex, mobileKey, normEmail, normMobile, randomToken, sha256 } from '../crypto.js';
 import { hashPassword, passwordProblem, verifyPassword } from '../passwords.js';
-import { createSession, isAdminRow, refreshSession, revokeAllSessions, revokeSessionByToken, signMfaToken, verifyMfaToken } from '../sessions.js';
+import { createSession, isAdminRow, isOwnerRow, isStaffRow, refreshSession, revokeAllSessions, revokeSessionByToken, signMfaToken, verifyMfaToken } from '../sessions.js';
 import { enqueueEmail } from '../jobs.js';
 import { audit } from '../audit.js';
 import { verifyCode } from '../totp.js';
@@ -34,7 +34,7 @@ async function issueEmailToken(q, userId, purpose, createdBy = 'user') {
   await q(
     `insert into email_tokens (user_id, purpose, token_hash, expires_at, created_by)
      values ($1, $2, $3, now() + make_interval(mins => $4), $5)`,
-    [userId, purpose, sha256(token), purpose === 'reset' ? RESET_TTL_MIN : VERIFY_TTL_HOURS * 60, createdBy]
+    [userId, purpose, sha256(token), purpose === 'reset' ? RESET_TTL_MIN : purpose === 'invite' ? config.ownerInviteHours * 60 : VERIFY_TTL_HOURS * 60, createdBy]
   );
   return token;
 }
@@ -57,7 +57,7 @@ auth.post('/register', blockWhenPaused, critical, limit({ name: 'register', wind
   if (!MOBILE_RE.test(mobile)) return bad(res, 'Enter a mobile number with 10 to 13 digits.');
   const pw = passwordProblem(password);
   if (pw) return bad(res, pw);
-  if (email === config.adminEmail) return bad(res, 'This email address cannot be used to register.', 409);
+  if (email === config.adminEmail || (config.ownerEmail && email === config.ownerEmail)) return bad(res, 'This email address cannot be used to register.', 409);
 
   // Hash outside the transaction: the CPU work should not hold a database connection.
   const hash = await hashPassword(password);
@@ -80,7 +80,7 @@ auth.post('/register', blockWhenPaused, critical, limit({ name: 'register', wind
     if (code && programOn) {
       const r = await q(
         `select id, full_name, email, mobile_bidx from users
-         where referral_code = $1 and role = 'student' and status = 'active'`, [code]);
+         where referral_code = $1 and role = 'student' and status = 'active' and not is_demo`, [code]);
       if (!r.rows.length) return { error: 'That referral code was not found. Check it, or leave it empty.' };
       referrer = r.rows[0];
       if (referrer.email === email || (referrer.mobile_bidx && referrer.mobile_bidx === mBidx)) {
@@ -177,11 +177,13 @@ auth.post('/login', critical, limit({ name: 'login-ip', windowMs: 60000, max: 30
         [eBidx, LOCK_AFTER, LOCK_MIN]);
       await q(`insert into login_events (user_id, email_bidx, success, reason, ip, user_agent) values ($1, $2, false, 'bad_password', $3, $4)`,
         [user?.id || null, eBidx, m.ip || null, m.userAgent.slice(0, 300)]);
-      if (user && isAdminRow(user)) await audit(q, { actorId: user.id, actor: 'admin', action: 'admin_login_failed', ip: m.ip });
+      if (user && isAdminRow(user)) await audit(q, { actorId: user.id, actor: 'admin', action: 'admin_login_failed', ip: m.ip, details: { role: 'SUPER_ADMIN' } });
+      if (user && isOwnerRow(user)) await audit(q, { actorId: user.id, actor: 'owner', action: 'owner_login_failed', ip: m.ip, details: { role: 'COLLEGE_OWNER' } });
     });
     return res.status(401).json({ error: LOGIN_FAILED });
   }
 
+  if (user.is_demo) return res.status(401).json({ error: LOGIN_FAILED }); // demonstration records cannot sign in
   if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended. Contact the college office.', code: 'suspended' });
   if (!isAdminRow(user)) {
     const ps = await pauseState();
@@ -192,7 +194,7 @@ auth.post('/login', critical, limit({ name: 'login-ip', windowMs: 60000, max: 30
     await q('delete from login_throttle where email_bidx = $1', [eBidx]);
     if (needsRehash) await q('update users set password_hash = $2 where id = $1', [user.id, await hashPassword(password)]);
 
-    if (isAdminRow(user) && user.mfa_enabled_at) return { mfa: signMfaToken(user) };
+    if (isStaffRow(user) && user.mfa_enabled_at) return { mfa: signMfaToken(user) };
 
     const session = await createSession(q, user, m);
     await recordSuccess(q, user, m);
@@ -219,7 +221,8 @@ async function recordSuccess(q, user, m) {
       { name: user.full_name, when: new Date().toUTCString(), device: now.family === 'other' ? null : now.family },
       { dedupeKey: `newdevice:${user.id}:${new Date().toISOString().slice(0, 13)}` });
   }
-  if (isAdminRow(user)) await audit(q, { actorId: user.id, actor: 'admin', action: 'admin_login', ip: m.ip, details: { newDevice } });
+  if (isAdminRow(user)) await audit(q, { actorId: user.id, actor: 'admin', action: 'admin_login', ip: m.ip, details: { newDevice, role: 'SUPER_ADMIN' } });
+  if (isOwnerRow(user)) await audit(q, { actorId: user.id, actor: 'owner', action: 'owner_login', ip: m.ip, details: { newDevice, role: 'COLLEGE_OWNER' } });
 }
 
 /* ---------- Two-factor step (administrator) ---------- */
@@ -232,7 +235,7 @@ auth.post('/mfa', critical, limit({ name: 'mfa', windowMs: 5 * 60000, max: 10 })
     if (!u || u.token_version !== p.tv || !u.mfa_secret_enc) return { error: 'The sign-in step expired. Log in again.' };
     const step = verifyCode(decrypt(u.mfa_secret_enc), String(req.body?.code || '').trim(), u.mfa_last_step);
     if (step === null) {
-      await audit(q, { actorId: u.id, actor: 'admin', action: 'admin_mfa_failed', ip: m.ip });
+      await audit(q, { actorId: u.id, actor: isOwnerRow(u) ? 'owner' : 'admin', action: isOwnerRow(u) ? 'owner_mfa_failed' : 'admin_mfa_failed', ip: m.ip });
       return { error: 'That code is not valid. Use the current 6-digit code from your authenticator app.' };
     }
     await q('update users set mfa_last_step = $2 where id = $1', [u.id, step]);
@@ -283,18 +286,20 @@ export async function resetWithToken(token, password, m) {
   const hash = await hashPassword(password);
   return withContext('auth', null, async (q) => {
     const t = (await q(
-      `select t.id, t.user_id, t.expires_at, t.used_at, u.email, u.full_name, u.status
+      `select t.id, t.user_id, t.expires_at, t.used_at, t.purpose, u.email, u.full_name, u.status, u.is_demo
        from email_tokens t join users u on u.id = t.user_id
-       where t.token_hash = $1 and t.purpose = 'reset' for update of t`, [sha256(token)])).rows[0];
+       where t.token_hash = $1 and t.purpose in ('reset', 'invite') for update of t`, [sha256(token)])).rows[0];
     if (!t || t.used_at) return 'This reset link has already been used or replaced. Request a new one.';
     if (new Date(t.expires_at) <= new Date()) return 'This reset link has expired. Request a new one.';
-    if (t.status !== 'active') return 'This account is suspended. Contact the college office.';
+    if (t.status !== 'active' || t.is_demo) return 'This account is suspended. Contact the college office.';
     await q('update email_tokens set used_at = now() where id = $1', [t.id]);
-    await q(`update users set password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = null where id = $1`, [t.user_id, hash]);
+    // Never changes the role: an owner who resets the password stays COLLEGE_OWNER.
+    await q(`update users set password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = null,
+               must_change_password = false, email_verified_at = coalesce(email_verified_at, now()) where id = $1`, [t.user_id, hash]);
     await revokeAllSessions(q, t.user_id);
     await q('delete from login_throttle where email_bidx = $1', [emailIndex(t.email)]);
     await enqueueEmail(q, 'password_changed', t.email, { name: t.full_name, when: new Date().toUTCString() });
-    await audit(q, { actorId: t.user_id, actor: 'user', action: 'password_reset', targetType: 'user', targetId: t.user_id, ip: m.ip });
+    await audit(q, { actorId: t.user_id, actor: 'user', action: t.purpose === 'invite' ? 'invitation_accepted' : 'password_reset', targetType: 'user', targetId: t.user_id, ip: m.ip });
     invalidateUser(t.user_id);
     return null;
   });

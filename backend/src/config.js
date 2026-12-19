@@ -39,6 +39,15 @@ export const config = {
   adminRequireMfa: bool(env.ADMIN_REQUIRE_MFA, true),
   adminMfaReset: bool(env.ADMIN_MFA_RESET, false),
 
+  // Rahini College owner (COLLEGE_OWNER). The account is created at start-up and
+  // receives a single-use invitation link to choose a private password.
+  // OWNER_TEMP_PASSWORD (optional) sets a temporary password that must be changed at first login.
+  ownerEmail: String(env.OWNER_EMAIL ?? 'balaji.vj11@gmail.com').trim().toLowerCase(),
+  ownerName: env.OWNER_NAME || 'Rahini College Owner',
+  ownerTempPassword: env.OWNER_TEMP_PASSWORD || '',
+  ownerRequireMfa: bool(env.OWNER_REQUIRE_MFA, false),
+  ownerInviteHours: int(env.OWNER_INVITE_HOURS, 72),
+
   // Email (SMTP from the owner's own provider account). Unset = emails stay queued.
   smtp: {
     host: env.SMTP_HOST || '',
@@ -53,6 +62,8 @@ export const config = {
   adminNotifyEmail: String(env.ADMIN_NOTIFY_EMAIL || env.ADMIN_EMAIL || 'nikhilofficial1324@gmail.com').trim().toLowerCase(),
 
   seedDemo: bool(env.SEED_DEMO),
+  // Generates the 30 + 300 demonstration records at start-up (idempotent, flagged is_demo).
+  seedDemoReferrals: bool(env.SEED_DEMO_REFERRALS),
   corsOrigins: env.CORS_ORIGIN ? env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean) : null,
   trustProxy: int(env.TRUST_PROXY, 1),
 
@@ -85,6 +96,8 @@ export function validateConfig() {
   if (bidxBytes < 32) problems.push('BLIND_INDEX_KEY must be at least 32 random bytes, base64-encoded (openssl rand -base64 32).');
   if (config.dataKey && config.blindIndexKey && config.dataKey === config.blindIndexKey) problems.push('BLIND_INDEX_KEY must differ from DATA_ENCRYPTION_KEY.');
   if (config.adminPassword && config.adminPassword.length < 12) problems.push('ADMIN_PASSWORD must be at least 12 characters.');
+  if (config.ownerTempPassword && config.ownerTempPassword.length < 12) problems.push('OWNER_TEMP_PASSWORD must be at least 12 characters.');
+  if (config.ownerEmail && config.ownerEmail === config.adminEmail) problems.push('OWNER_EMAIL must differ from ADMIN_EMAIL.');
   if (config.smtp.host && !config.smtp.from) problems.push('MAIL_FROM is required when SMTP_HOST is set.');
   return problems;
 }

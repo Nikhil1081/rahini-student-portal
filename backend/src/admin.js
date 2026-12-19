@@ -23,9 +23,11 @@ export async function bootstrapAdmin() {
   const force = ['1', 'true', 'yes'].includes(String(process.env.ADMIN_PASSWORD_FORCE_RESET || '').toLowerCase());
   await system(async (q) => {
     await q('delete from users where email = any($1)', [RETIRED_DEMO_STAFF]);
+    // No hidden staff: only ADMIN_EMAIL may be 'admin' and only OWNER_EMAIL may be 'owner'.
     const demoted = await q(
       `update users set role = 'student', token_version = token_version + 1
-       where role <> 'student' and lower(email) <> $1 returning email`, [ADMIN_EMAIL]);
+       where role <> 'student' and not (role = 'admin' and lower(email) = $1) and not (role = 'owner' and lower(email) = $2)
+       returning email`, [ADMIN_EMAIL, config.ownerEmail || '-']);
     for (const r of demoted.rows) {
       console.log('Removed staff access from %s', r.email);
       await audit(q, { actor: 'system', action: 'staff_role_removed', targetType: 'user', targetId: r.email });
@@ -67,5 +69,45 @@ export async function bootstrapAdmin() {
       await audit(q, { actor: 'system', action: 'admin_mfa_reset', targetType: 'user', targetId: existing.id });
       console.log('ADMIN_MFA_RESET applied. Remove that variable now.');
     }
+  });
+}
+
+/**
+ * Creates the Rahini College owner (COLLEGE_OWNER) at start-up, or securely
+ * upgrades an existing account with OWNER_EMAIL. No password is ever stored in
+ * code: the owner gets a single-use invitation link to choose one, or, if
+ * OWNER_TEMP_PASSWORD is set, signs in with it once and must change it.
+ */
+export async function bootstrapOwner() {
+  const email = config.ownerEmail;
+  if (!email) return null;
+  const { issueEmailToken, resetUrl } = await import('./routes/auth.js');
+  const { enqueueEmail } = await import('./jobs.js');
+  return system(async (q) => {
+    const existing = (await q('select id, role, is_demo, password_changed_at from users where lower(email) = $1', [email])).rows[0];
+    if (existing?.is_demo) { console.error('OWNER_EMAIL belongs to a demonstration record; owner not created.'); return null; }
+    if (existing?.role === 'owner') return existing.id;
+    if (existing?.role === 'admin') { console.error('OWNER_EMAIL is the administrator account; owner not created.'); return null; }
+    let id;
+    if (existing) {
+      // Upgrade: the account keeps its password; all its sessions end so the new role applies at once.
+      await q(`update users set role = 'owner', student_id = null, course_id = null, referral_code = null,
+                 token_version = token_version + 1 where id = $1`, [existing.id]);
+      await q('update auth_sessions set revoked_at = now() where user_id = $1 and revoked_at is null', [existing.id]);
+      await audit(q, { actor: 'system', action: 'owner_role_granted', targetType: 'user', targetId: existing.id, details: { role: 'COLLEGE_OWNER', upgradedFrom: existing.role } });
+      console.log('College owner role granted to the existing account %s', email);
+      return existing.id;
+    }
+    const temp = config.ownerTempPassword;
+    const ins = await q(
+      `insert into users (role, full_name, email, password_hash, must_change_password, password_changed_at)
+       values ('owner', $1, $2, $3, $4, case when $4 then now() else null end) returning id`,
+      [config.ownerName, email, temp ? await hashPassword(temp) : '!invited', Boolean(temp)]);
+    id = ins.rows[0].id;
+    await audit(q, { actor: 'system', action: 'owner_created', targetType: 'user', targetId: id, details: { role: 'COLLEGE_OWNER', temporaryPassword: Boolean(temp) } });
+    const token = await issueEmailToken(q, id, 'invite', 'system');
+    await enqueueEmail(q, 'owner_invite', email, { name: config.ownerName, url: resetUrl(token), hours: config.ownerInviteHours });
+    console.log('College owner account created for %s; invitation email queued.', email);
+    return id;
   });
 }

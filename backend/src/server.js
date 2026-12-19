@@ -8,7 +8,8 @@ if (problems.length) {
 
 const { migrate, pool } = await import('./db.js');
 const { runBackfills } = await import('./backfill.js');
-const { bootstrapAdmin } = await import('./admin.js');
+const { bootstrapAdmin, bootstrapOwner } = await import('./admin.js');
+const { seedDemoData } = await import('./demo.js');
 const { seedDemo } = await import('./seed.js');
 const { createApp } = await import('./app.js');
 const { startWorker, stopWorker } = await import('./jobs.js');
@@ -19,7 +20,17 @@ const { verifySmtp } = await import('./mailer.js');
 await migrate();
 await runBackfills();
 await bootstrapAdmin();
+await bootstrapOwner().catch((err) => console.error('College owner set-up failed:', err.message));
 if (config.seedDemo) await seedDemo();
+if (config.seedDemoReferrals) {
+  // Once only: if the administrator later removes the demo data, a restart does not bring it back.
+  const { system } = await import('./db.js');
+  const seeded = (await system((q) => q("select value from app_settings where key = 'demo_data_last_seeded'"))).rows[0]?.value;
+  if (!seeded) {
+    const r = await seedDemoData({ actor: 'system' });
+    console.log('Demonstration data: %d existing + %d referred students (%d created now).', r.existing, r.referred, r.created);
+  }
+}
 await listenForKeyChanges().catch((err) => console.error('API key change listener not started:', err.message));
 
 const smtp = await verifySmtp();

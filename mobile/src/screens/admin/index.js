@@ -19,23 +19,23 @@ function confirm(title, message, onYes) {
 }
 
 /* ---------------- Two-factor set-up (required before anything else) ---------------- */
-export function MfaSetup({ onDone }) {
+export function MfaSetup({ onDone, base = '/admin' }) {
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function start() {
     setErr('');
-    try { setSetup(await api('POST', '/admin/mfa/setup')); } catch (e) { setErr(e.message); }
+    try { setSetup(await api('POST', `${base}/mfa/setup`)); } catch (e) { setErr(e.message); }
   }
   async function enable() {
     setBusy(true); setErr('');
-    try { await api('POST', '/admin/mfa/enable', { code }); onDone(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try { await api('POST', `${base}/mfa/enable`, { code }); onDone(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   return (
     <Card>
       <Text style={{ color: colors.brandInk, fontWeight: '700', fontSize: 17, marginBottom: 6 }}>Set up two-factor sign-in</Text>
-      <Text style={{ color: colors.muted, marginBottom: 12 }}>The admin console needs a second step at sign-in. Install an authenticator app (Google Authenticator, Microsoft Authenticator or Aegis), then continue.</Text>
+      <Text style={{ color: colors.muted, marginBottom: 12 }}>{base === '/admin' ? 'The admin console needs a second step at sign-in.' : 'Adds a second step at sign-in.'} Install an authenticator app (Google Authenticator, Microsoft Authenticator or Aegis), then continue.</Text>
       <Msg type="err">{err}</Msg>
       {!setup ? <Button title="Start set-up" onPress={start} /> : (
         <View>

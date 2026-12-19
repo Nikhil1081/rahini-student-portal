@@ -48,6 +48,35 @@ cleared. To roll the code back fully, first restore readable numbers:
 cd backend && DATABASE_URL=... DATA_ENCRYPTION_KEY=... BLIND_INDEX_KEY=... JWT_SECRET=... node scripts/decrypt-mobiles.mjs
 ```
 
+## Migration 003 (roles, demo data, reports)
+
+003 only adds columns, tables, policies and triggers; older code ignores them.
+To remove the demonstration records only, use Admin > Demo data > Remove, or
+`node scripts/seed-demo-data.mjs --remove`. To remove 003 completely (deletes all
+final referral reports and their versions, and admission tracking fields):
+
+```sql
+begin;
+select set_config('app.ctx', 'system', true);
+delete from users where is_demo;
+drop table if exists referral_report_history, referral_report_versions, referral_reports cascade;
+drop sequence if exists report_number_seq;
+drop trigger if exists rr_touch on referral_registrations;
+drop trigger if exists users_touch on users;
+drop policy if exists users_owner_read on users; drop policy if exists users_owner_self on users;
+drop policy if exists rr_owner_read on referral_registrations; drop policy if exists rr_owner_update on referral_registrations;
+drop policy if exists referrals_owner_read on referrals; drop policy if exists audit_owner_insert on audit_log;
+alter table referral_registrations drop column if exists is_demo, drop column if exists admission_status,
+  drop column if exists interested_course_id, drop column if exists preferred_department, drop column if exists enquiry_at,
+  drop column if exists follow_up_date, drop column if exists admission_confirmed_at, drop column if exists counsellor_remarks,
+  drop column if exists updated_at, drop column if exists updated_by;
+update users set role = 'student' where role = 'owner';
+alter table users drop column if exists is_demo, drop column if exists academic_year, drop column if exists updated_at,
+  drop column if exists must_change_password;
+delete from schema_migrations where name = '003_roles_demo_reports.sql';
+commit;
+```
+
 ## Roll back the database schema (only if really needed)
 
 002 only adds things, so leaving it in place is safe for older code. To remove

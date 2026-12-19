@@ -11,15 +11,15 @@ const safe = (v) => {
   return s;
 };
 
-export function toCsv(columns, rows) {
+export function toCsv(columns, rows, { watermark } = {}) {
   const cell = (v) => {
     const s = safe(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return '\uFEFF' + [columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => columns.map((c) => cell(r[c.key])).join(','))].join('\r\n');
+  return '\uFEFF' + [...(watermark ? [cell(watermark)] : []), columns.map((c) => cell(c.label)).join(','), ...rows.map((r) => columns.map((c) => cell(r[c.key])).join(','))].join('\r\n');
 }
 
-export async function toXlsx(title, columns, rows) {
+export async function toXlsx(title, columns, rows, { watermark } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = config.appName;
   wb.created = new Date();
@@ -29,11 +29,18 @@ export async function toXlsx(title, columns, rows) {
   ws.views = [{ state: 'frozen', ySplit: 1 }];
   for (const r of rows) ws.addRow(Object.fromEntries(columns.map((c) => [c.key, safe(r[c.key])])));
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
+  if (watermark) {
+    ws.autoFilter = undefined;
+    ws.spliceRows(1, 0, [watermark]);
+    ws.getRow(1).font = { bold: true, color: { argb: 'FFB42318' }, size: 13 };
+    ws.views = [{ state: 'frozen', ySplit: 2 }];
+    ws.headerFooter.oddHeader = `&C&KB42318${watermark}`;
+  }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 /** Landscape A4 table, repeated header on every page, page numbers. */
-export function toPdf(title, columns, rows) {
+export function toPdf(title, columns, rows, { watermark, subtitle } = {}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, bufferPages: true, info: { Title: title, Author: config.collegeName } });
     const chunks = [];
@@ -50,7 +57,7 @@ export function toPdf(title, columns, rows) {
     const header = () => {
       doc.font('Helvetica-Bold').fontSize(13).fillColor('#0B3F44').text(title, left, 28);
       doc.font('Helvetica').fontSize(8).fillColor('#5B6B6B')
-        .text(`${config.collegeName} · exported ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ${rows.length} rows · confidential`, left, 46);
+        .text(subtitle || `${config.collegeName} · exported ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ${rows.length} rows · confidential`, left, 46);
       let x = left;
       const y = 64;
       doc.rect(left, y - 2, usable, 16).fill('#E6F0EF');
@@ -78,6 +85,16 @@ export function toPdf(title, columns, rows) {
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
       doc.switchToPage(i);
+      doc.page.margins.bottom = 0; // the footer must not start a new page
+      if (watermark) {
+        doc.save();
+        doc.rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
+        doc.font('Helvetica-Bold').fontSize(44).fillColor('#B42318').opacity(0.13)
+          .text(watermark, -doc.page.width * 0.25, doc.page.height / 2 - 20, { width: doc.page.width * 1.5, align: 'center', lineBreak: false });
+        doc.restore();
+        doc.opacity(1);
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('#B42318').text(watermark, left, 14, { width: usable, align: 'center', lineBreak: false });
+      }
       doc.font('Helvetica').fontSize(7).fillColor('#5B6B6B').text(`Page ${i + 1} of ${range.count}`, left, doc.page.height - 24, { width: usable, align: 'right' });
     }
     doc.end();

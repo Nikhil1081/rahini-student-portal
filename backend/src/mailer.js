@@ -110,6 +110,12 @@ export const templates = {
     'Open the admin console to review them. Contact details are not included in this email.'
   ]) }),
 
+  owner_invite: (d) => ({ subject: `Your ${config.collegeName} management account`, ...layout('Set up your management account', [
+    `Hello ${first(d.name)},`,
+    `An owner account has been created for you on the ${config.appName}. It gives you the owner dashboard, both referral tables and the final referral report.`,
+    `Choose your own private password with the button below. The link works once and expires in ${d.hours} hours. Nobody else knows your password.`
+  ], { label: 'Choose my password', url: d.url }) }),
+
   admin_alert: (d) => ({ subject: `[${d.severity}] ${d.kind}`, ...layout('System alert', [d.message, `Raised at ${d.when}.`]) })
 };
 

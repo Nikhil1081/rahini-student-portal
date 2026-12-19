@@ -21,6 +21,8 @@ import { toCsv, toPdf, toXlsx } from '../exporters.js';
 import { API_SCOPES, generateApiKey } from '../apiKeys.js';
 import { newSecret, otpauthUri, verifyCode } from '../totp.js';
 import { clearPauseCache, pauseState } from '../pause.js';
+import { demoStatus, removeDemoData, seedDemoData } from '../demo.js';
+import { roleOf } from '../sessions.js';
 
 export const admin = Router();
 admin.use(requireAuth, requireAdmin, limit({ name: 'admin', windowMs: 60000, max: 600, by: 'user' }));
@@ -38,7 +40,7 @@ const STUDENT_SORT = {
 };
 
 function studentFilters(req, params) {
-  const where = ["u.role = 'student'"];
+  const where = ["u.role = 'student'", req.query.data === 'all' ? 'true' : req.query.data === 'demo' ? 'u.is_demo' : 'not u.is_demo'];
   const add = (sql, v) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
   const q = str(req.query.q, 100);
   if (q) {
@@ -156,7 +158,7 @@ admin.post('/students/:id/resend-verification', wrap(async (req, res) => {
 const REG_SORT = { registered: 'rr.created_at', name: 'lower(n.full_name)', status: 'rr.status', referrer: 'lower(r.full_name)', studentId: 'n.student_id' };
 
 function regFilters(req, params) {
-  const where = ['true'];
+  const where = [req.query.data === 'all' ? 'true' : req.query.data === 'demo' ? 'rr.is_demo' : 'not rr.is_demo'];
   const add = (sql, v) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
   const q = str(req.query.q, 100);
   if (q) {
@@ -264,7 +266,7 @@ const LEADS_SQL = (where, order, tail) => `
   where ${where} order by ${order}, l.id ${tail}`;
 
 function leadFilters(req, params) {
-  const where = ['true'];
+  const where = ['not u.is_demo'];
   const q = str(req.query.q, 100);
   if (q) {
     const digits = q.replace(/\D/g, '');
@@ -398,16 +400,16 @@ admin.get('/stats', wrap(async (req, res) => {
         count(*) filter (where role = 'student' and created_at > now() - interval '7 days')::int as students_7d,
         count(*) filter (where role = 'student' and email_verified_at is not null)::int as verified,
         count(*) filter (where role = 'student' and status = 'suspended')::int as suspended
-      from users`)).rows[0];
-    const regs = (await q(`select status, count(*)::int as n from referral_registrations group by status`)).rows;
+      from users where not is_demo`)).rows[0];
+    const regs = (await q(`select status, count(*)::int as n from referral_registrations where not is_demo group by status`)).rows;
     const leads = (await q(`select status, count(*)::int as n from referrals group by status`)).rows;
     const daily = (await q(`select d::date as day, coalesce(u.n, 0)::int as registrations, coalesce(r.n, 0)::int as referred
         from generate_series(current_date - 29, current_date, interval '1 day') d
-        left join (select created_at::date as day, count(*) as n from users where role = 'student' group by 1) u on u.day = d::date
-        left join (select created_at::date as day, count(*) as n from referral_registrations group by 1) r on r.day = d::date
+        left join (select created_at::date as day, count(*) as n from users where role = 'student' and not is_demo group by 1) u on u.day = d::date
+        left join (select created_at::date as day, count(*) as n from referral_registrations where not is_demo group by 1) r on r.day = d::date
         order by 1`)).rows;
     const top = (await q(`select u.student_id, u.full_name, count(*)::int as total, count(*) filter (where rr.status = 'approved')::int as approved
-        from referral_registrations rr join users u on u.id = rr.referrer_id group by u.id order by approved desc, total desc limit 10`)).rows;
+        from referral_registrations rr join users u on u.id = rr.referrer_id where not rr.is_demo group by u.id order by approved desc, total desc limit 10`)).rows;
     const paid = (await q("select coalesce(sum(amount_inr), 0)::int as total from payments where status = 'paid'")).rows[0].total;
     return { totals, regs, leads, daily, top, paid };
   });
@@ -662,4 +664,62 @@ admin.post('/mfa/disable', limit({ name: 'mfa-disable', windowMs: 10 * 60000, ma
   if (out.error) return bad(res, out.error);
   invalidateUser(req.user.sub);
   res.json({ enabled: false });
+}));
+
+/* =====================================================================
+   Demonstration data (SUPER_ADMIN only)
+   ===================================================================== */
+admin.get('/demo-data', wrap(async (req, res) => {
+  const out = await asAdmin(req, async (q) => ({
+    ...(await demoStatus(q)),
+    lastSeeded: (await q("select value from app_settings where key = 'demo_data_last_seeded'")).rows[0]?.value || null
+  }));
+  res.json(out);
+}));
+
+admin.post('/demo-data', limit({ name: 'demo-seed', windowMs: 10 * 60000, max: 5, by: 'user' }), wrap(async (req, res) => {
+  const out = await seedDemoData({ actorId: req.user.sub, actor: 'admin', ip: req.ip });
+  res.status(201).json(out);
+}));
+
+admin.delete('/demo-data', limit({ name: 'demo-remove', windowMs: 10 * 60000, max: 5, by: 'user' }), wrap(async (req, res) => {
+  if (req.body?.confirm !== 'DELETE DEMO DATA') return bad(res, 'Send {"confirm": "DELETE DEMO DATA"} to confirm. Only records flagged as demonstration data are removed.');
+  res.json(await removeDemoData({ actorId: req.user.sub, actor: 'admin', ip: req.ip }));
+}));
+
+/* =====================================================================
+   Management accounts (SUPER_ADMIN only). Roles are fixed by the server
+   configuration (ADMIN_EMAIL, OWNER_EMAIL): nobody can promote another
+   account to administrator from the app.
+   ===================================================================== */
+admin.get('/users', wrap(async (req, res) => {
+  const { rows } = await asAdmin(req, (q) => q(
+    `select id, full_name, email, role, status, mfa_enabled_at, last_login_at, created_at, password_changed_at, must_change_password,
+            password_hash like '!%' as invitation_pending
+     from users where role in ('admin', 'owner') order by role, created_at`));
+  res.json({
+    items: rows.map((u) => ({ id: u.id, name: u.full_name, email: u.email, accessRole: roleOf(u), status: u.status, mfaEnabled: Boolean(u.mfa_enabled_at),
+      lastLoginAt: u.last_login_at, createdAt: u.created_at, invitationPending: u.invitation_pending, mustChangePassword: u.must_change_password })),
+    permissions: {
+      SUPER_ADMIN: 'Everything: both tables, reports, users, settings, API keys, security, monitoring, audit logs, demo data.',
+      COLLEGE_OWNER: 'Owner dashboard, both tables with contact details, admission updates, final referral report (edit, approve, finalize, export, print). No deletes, API keys, settings, audit logs or infrastructure.',
+      STUDENT: 'Own profile, referral link and own referral statistics only.'
+    }
+  });
+}));
+
+/** New single-use invitation for the college owner (replaces earlier links). Also returned so it can be passed on by hand. */
+admin.post('/users/:id/invite', limit({ name: 'owner-invite', windowMs: 60 * 60000, max: 10, by: 'user' }), wrap(async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Account not found.' });
+  const out = await asAdmin(req, async (q) => {
+    const u = (await q("select id, full_name, email, role from users where id = $1 and role = 'owner'", [req.params.id])).rows[0];
+    if (!u) return null;
+    const token = await issueEmailToken(q, u.id, 'invite', `admin:${req.user.sub}`);
+    const url = resetUrl(token);
+    await enqueueEmail(q, 'owner_invite', u.email, { name: u.full_name, url, hours: config.ownerInviteHours });
+    await audit(q, { ...actor(req), action: 'owner_invitation_sent', targetType: 'user', targetId: u.id, details: { role: 'SUPER_ADMIN' } });
+    return { url };
+  });
+  if (!out) return res.status(404).json({ error: 'Owner account not found.' });
+  res.json({ ...out, expiresInHours: config.ownerInviteHours, note: 'The invitation email is queued. Share this link only with the owner; it works once.' });
 }));

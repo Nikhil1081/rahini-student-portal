@@ -37,7 +37,7 @@ export const session = {
   },
   // Only what the start screen needs, so it can show instantly on the next launch.
   async saveProfile(u) {
-    const slim = { id: u.id, fullName: u.fullName, email: u.email, studentId: u.studentId, isAdmin: u.isAdmin, role: u.role,
+    const slim = { id: u.id, fullName: u.fullName, email: u.email, studentId: u.studentId, isAdmin: u.isAdmin, isOwner: u.isOwner, isStaff: u.isStaff, accessRole: u.accessRole, mustChangePassword: u.mustChangePassword, role: u.role,
       referralCode: u.referralCode, referralLink: u.referralLink, emailVerified: u.emailVerified, courseId: u.courseId,
       mfaSetupRequired: u.mfaSetupRequired, mfaEnabled: u.mfaEnabled, mobile: u.mobile };
     await store.set(PROFILE_KEY, JSON.stringify(slim));

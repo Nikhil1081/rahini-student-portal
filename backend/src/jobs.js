@@ -10,7 +10,7 @@ import { sendTemplate } from './mailer.js';
 const POLL_MS = 1000;
 const BATCH = 10;
 const PARALLEL = 2; // matches the SMTP connection pool
-const URGENT = new Set(['password_reset', 'verify_email', 'password_changed', 'suspicious_login']);
+const URGENT = new Set(['password_reset', 'owner_invite', 'verify_email', 'password_changed', 'suspicious_login']);
 let timer = null;
 let running = false;
 let stopped = false;
@@ -19,12 +19,19 @@ const periodic = [];
 /** Queue an email. `to` and `data` are encrypted in the queue table. */
 export async function enqueueEmail(q, template, to, data = {}, { dedupeKey = null, runAt = null } = {}) {
   if (!to) return;
+  // Demonstration accounts never receive anything (they use reserved example domains anyway).
+  if (isDemoAddress(to)) return;
   await q(
-    `insert into jobs (kind, priority, payload, dedupe_key, run_at) values ('email', $1, $2, $3, coalesce($4, now()))
+    `insert into jobs (kind, priority, payload, dedupe_key, run_at)
+     select 'email', $1, $2, $3, coalesce($4, now())
+     where not exists (select 1 from users where email = $5 and is_demo)
      on conflict do nothing`,
-    [URGENT.has(template) ? 1 : template.startsWith('admin_') ? 2 : 5, JSON.stringify({ template, enc: encrypt(JSON.stringify({ to, data })) }), dedupeKey, runAt]
+    [URGENT.has(template) ? 1 : template.startsWith('admin_') ? 2 : 5, JSON.stringify({ template, enc: encrypt(JSON.stringify({ to, data })) }), dedupeKey, runAt, String(to).toLowerCase()]
   );
 }
+
+/** Addresses of generated demonstration records (see src/demo.js). */
+export const isDemoAddress = (to) => /@demo\.(example\.com|example\.org)$/i.test(String(to));
 
 export async function enqueueJob(q, kind, payload = {}, { dedupeKey = null, runAt = null } = {}) {
   await q(

@@ -23,24 +23,29 @@ pool.on('error', (err) => console.error('idle database client error', err.messag
 const RLS_ROLE = 'rahini_rls';
 let switchRole = false;
 
-const CONTEXTS = new Set(['public', 'student', 'admin', 'auth', 'system']);
+const CONTEXTS = new Set(['public', 'student', 'admin', 'owner', 'auth', 'system']);
+export const DEFAULT_INSTITUTION = '00000000-0000-0000-0000-000000000001';
 
 /**
  * Run `fn(q)` in one transaction with the row-level security context set.
  * ctx: 'public' (no access to private tables), 'student' (own rows only),
- * 'admin' (everything), 'auth' (login and sign-up), 'system' (server internals).
+ * 'admin' (everything), 'owner' (college owner: its institution's students,
+ * referrals and reports; no deletes), 'auth' (login and sign-up), 'system' (server internals).
+ * `institutionId` scopes the 'owner' context.
  */
-export async function withContext(ctx, userId, fn) {
+export async function withContext(ctx, userId, fn, institutionId = null) {
   if (!CONTEXTS.has(ctx)) throw new Error(`Unknown database context: ${ctx}`);
   const client = await pool.connect();
   try {
     await client.query('begin');
     if (switchRole) await client.query(`set local role ${RLS_ROLE}`);
-    await client.query("select set_config('app.ctx', $1, true), set_config('app.user_id', $2, true)", [ctx, userId || '']);
+    await client.query("select set_config('app.ctx', $1, true), set_config('app.user_id', $2, true), set_config('app.institution_id', $3, true)",
+      [ctx, userId || '', ctx === 'owner' ? (institutionId || DEFAULT_INSTITUTION) : '']);
     const q = (text, params) => client.query(text, params);
     q.setContext = (nextCtx, nextUser = userId) => {
       if (!CONTEXTS.has(nextCtx)) throw new Error(`Unknown database context: ${nextCtx}`);
-      return client.query("select set_config('app.ctx', $1, true), set_config('app.user_id', $2, true)", [nextCtx, nextUser || '']);
+      return client.query("select set_config('app.ctx', $1, true), set_config('app.user_id', $2, true), set_config('app.institution_id', $3, true)",
+        [nextCtx, nextUser || '', nextCtx === 'owner' ? (institutionId || DEFAULT_INSTITUTION) : '']);
     };
     const result = await fn(q);
     await client.query('commit');
@@ -56,6 +61,8 @@ export async function withContext(ctx, userId, fn) {
 // Public tables only (courses, notices). Private tables return no rows here.
 export const query = (text, params) => withContext('public', null, (q) => q(text, params));
 export const system = (fn) => withContext('system', null, fn);
+/** Runs as the signed-in caller (student, admin or owner context). */
+export const asUser = (req, fn) => withContext(req.user.ctx, req.user.sub, fn, req.user.institutionId);
 
 /** Waits for the database at start-up: 6 attempts, 2 s to 32 s apart. */
 export async function waitForDatabase() {

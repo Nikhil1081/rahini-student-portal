@@ -5,7 +5,7 @@
 import jwt from 'jsonwebtoken';
 import { config } from './config.js';
 import { system } from './db.js';
-import { isAdminRow } from './sessions.js';
+import { isAdminRow, isOwnerRow, roleOf } from './sessions.js';
 import { UUID_RE } from './http.js';
 import { pauseState, pausedBody } from './pause.js';
 
@@ -18,7 +18,7 @@ async function loadUser(id) {
   const hit = userCache.get(id);
   if (hit && hit.exp > Date.now()) return hit.v;
   const { rows } = await system((q) => q(
-    'select id, role, email, status, token_version, mfa_enabled_at from users where id = $1', [id]));
+    'select id, role, email, status, token_version, mfa_enabled_at, is_demo, must_change_password, institution_id from users where id = $1', [id]));
   const v = rows[0] || null;
   userCache.set(id, { v, exp: Date.now() + CACHE_MS });
   if (userCache.size > 20000) userCache.delete(userCache.keys().next().value);
@@ -41,17 +41,28 @@ export function requireAuth(req, res, next) {
   loadUser(payload.sub)
     .then((u) => {
       if (!u || u.token_version !== payload.tv) return res.status(401).json({ error: 'Please log in again.', code: 'session_revoked' });
-      if (u.status !== 'active') return res.status(403).json({ error: 'This account is suspended. Contact the college office.', code: 'suspended' });
+      if (u.status !== 'active' || u.is_demo) return res.status(403).json({ error: 'This account is suspended. Contact the college office.', code: 'suspended' });
       const isAdmin = isAdminRow(u);
+      const isOwner = isOwnerRow(u);
+      // The pause switch stops everyone except the super administrator.
       return (isAdmin ? Promise.resolve({ paused: false }) : pauseState()).then((ps) => {
       if (ps.paused) return res.status(503).json(pausedBody(ps));
       req.user = {
         sub: u.id,
+        role: roleOf(u),
         isAdmin,
-        ctx: isAdmin ? 'admin' : 'student',
+        isOwner,
+        isStaff: isAdmin || isOwner,
+        ctx: isAdmin ? 'admin' : isOwner ? 'owner' : 'student',
+        actor: isAdmin ? 'admin' : isOwner ? 'owner' : 'user',
+        institutionId: u.institution_id,
         sessionId: payload.sid || null,
-        mfaSetupRequired: isAdmin && config.adminRequireMfa && !u.mfa_enabled_at
+        mfaSetupRequired: (isAdmin && config.adminRequireMfa && !u.mfa_enabled_at) || (isOwner && config.ownerRequireMfa && !u.mfa_enabled_at)
       };
+      // A temporary password must be replaced before anything else.
+      if (u.must_change_password && !(req.originalUrl.startsWith('/api/me') && ['GET', 'POST'].includes(req.method))) {
+        return res.status(403).json({ error: 'Choose a new password to continue.', code: 'password_change_required' });
+      }
       next();
       });
     })
@@ -71,6 +82,18 @@ export function requireAdmin(req, res, next) {
 }
 
 export function requireStudent(req, res, next) {
-  if (req.user?.isAdmin) return res.status(403).json({ error: 'This is for student accounts.', code: 'students_only' });
+  if (req.user?.isStaff) return res.status(403).json({ error: 'This is for student accounts.', code: 'students_only' });
+  next();
+}
+
+/** SUPER_ADMIN or COLLEGE_OWNER. Students never pass. */
+export function requireStaff(req, res, next) {
+  if (!req.user?.isStaff) {
+    console.warn('Blocked non-staff request to %s %s', req.method, req.originalUrl.split('?')[0]);
+    return res.status(403).json({ error: 'College management access only.', code: 'forbidden' });
+  }
+  if (req.user.mfaSetupRequired && !req.path.startsWith('/mfa')) {
+    return res.status(403).json({ error: 'Set up two-factor sign-in to continue.', code: 'mfa_setup_required' });
+  }
   next();
 }

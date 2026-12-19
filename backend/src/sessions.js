@@ -11,8 +11,23 @@ import { withContext } from './db.js';
 
 const REUSE_GRACE_MS = 20000; // two refreshes racing from one device
 
+/** SUPER_ADMIN: role 'admin' AND the configured ADMIN_EMAIL. */
 export function isAdminRow(u) {
   return Boolean(u && u.role === 'admin' && String(u.email).toLowerCase() === config.adminEmail);
+}
+
+/** COLLEGE_OWNER: role 'owner' AND the configured OWNER_EMAIL. */
+export function isOwnerRow(u) {
+  return Boolean(u && u.role === 'owner' && config.ownerEmail && String(u.email).toLowerCase() === config.ownerEmail);
+}
+
+export const isStaffRow = (u) => isAdminRow(u) || isOwnerRow(u);
+
+/** SUPER_ADMIN | COLLEGE_OWNER | STUDENT. Anything else gets student rights at most. */
+export function roleOf(u) {
+  if (isAdminRow(u)) return 'SUPER_ADMIN';
+  if (isOwnerRow(u)) return 'COLLEGE_OWNER';
+  return 'STUDENT';
 }
 
 export function signAccessToken(user, sessionId) {
@@ -35,7 +50,7 @@ export function verifyMfaToken(token) {
 /** New session for a user who just proved who they are. */
 export async function createSession(q, user, meta = {}) {
   const refreshToken = randomToken(32);
-  const days = isAdminRow(user) ? config.adminRefreshTokenDays : config.refreshTokenDays;
+  const days = isStaffRow(user) ? config.adminRefreshTokenDays : config.refreshTokenDays;
   const { rows } = await q(
     `insert into auth_sessions (user_id, family_id, token_hash, expires_at, ip, user_agent)
      values ($1, $2, $3, now() + make_interval(days => $4), $5, $6) returning id, expires_at`,
@@ -54,7 +69,7 @@ export async function refreshSession(refreshToken, meta = {}) {
   if (typeof refreshToken !== 'string' || refreshToken.length < 20 || refreshToken.length > 100) return { error: 'invalid' };
   return withContext('auth', null, async (q) => {
     const { rows } = await q(
-      `select s.*, u.role, u.email, u.status, u.token_version
+      `select s.*, u.role, u.email, u.status, u.token_version, u.is_demo
        from auth_sessions s join users u on u.id = s.user_id
        where s.token_hash = $1 for update of s`,
       [sha256(refreshToken)]
@@ -70,17 +85,17 @@ export async function refreshSession(refreshToken, meta = {}) {
         [s.user_id, meta.ip || null, String(meta.userAgent || '').slice(0, 300)]);
       return { error: 'reused' };
     }
-    if (s.status !== 'active') return { error: 'suspended' };
+    if (s.status !== 'active' || s.is_demo) return { error: 'suspended' };
     const user = { id: s.user_id, role: s.role, email: s.email, token_version: s.token_version };
     const next = randomToken(32);
     // Students: sliding expiry, so a student who uses the app stays signed in.
-    // Administrator: fixed expiry from sign-in (signs in again every day).
+    // Administrator and college owner: fixed expiry from sign-in (sign in again every day).
     const ins = await q(
       `insert into auth_sessions (user_id, family_id, token_hash, expires_at, ip, user_agent)
        values ($1, $2, $3, case when $7::boolean then $4::timestamptz else now() + make_interval(days => $8) end, $5, $6)
        returning id, expires_at`,
       [s.user_id, s.family_id, sha256(next), s.expires_at, meta.ip || null, String(meta.userAgent || '').slice(0, 300),
-        isAdminRow(user), config.refreshTokenDays]
+        isStaffRow(user), config.refreshTokenDays]
     );
     await q('update auth_sessions set rotated_at = now(), last_used_at = now() where id = $1', [s.id]);
     return {

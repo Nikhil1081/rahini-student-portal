@@ -64,7 +64,7 @@ pages.get('/verify-email', limit({ name: 'verify-page', windowMs: 60000, max: 30
 async function tokenState(token) {
   if (!token || token.length < 20) return 'invalid';
   const { rows } = await withContext('auth', null, (q) => q(
-    "select expires_at, used_at from email_tokens where token_hash = $1 and purpose = 'reset'", [sha256(token)]));
+    "select expires_at, used_at from email_tokens where token_hash = $1 and purpose in ('reset', 'invite')", [sha256(token)]));
   if (!rows[0] || rows[0].used_at) return 'used';
   if (new Date(rows[0].expires_at) <= new Date()) return 'expired';
   return 'ok';
@@ -129,7 +129,7 @@ pages.get('/r/:code', limit({ name: 'ref-page', windowMs: 60000, max: 60 }), asy
   try {
     const code = str(req.params.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
     const { rows } = await withContext('auth', null, (q) => q(
-      "select 1 from users where referral_code = $1 and role = 'student' and status = 'active'", [code]));
+      "select 1 from users where referral_code = $1 and role = 'student' and status = 'active' and not is_demo", [code]));
     if (!rows.length) return page(res, 'Referral', `<h1>Referral link not found</h1><div class="card"><p>This referral link is not valid. You can still register in the app.</p></div>`, { status: 404 });
     const download = process.env.APP_DOWNLOAD_URL;
     page(res, 'You have been referred', `<h1>Join ${esc(config.collegeName)}</h1><div class="card">

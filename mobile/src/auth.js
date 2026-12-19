@@ -60,3 +60,4 @@ export const useAuth = () => useContext(AuthContext);
 
 // Only decides which screens to show. The server checks every admin request itself.
 export const isAdmin = (user) => Boolean(user && user.isAdmin === true);
+export const isStaff = (user) => Boolean(user && (user.isAdmin === true || user.isOwner === true || user.isStaff === true));

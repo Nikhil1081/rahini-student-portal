@@ -296,7 +296,7 @@ export function ProfileScreen() {
         <Field label="Mobile number" value={mobile} onChangeText={setMobile} keyboardType="phone-pad" />
         <Row label="Email" value={user.email} />
         <Row label="Email confirmed" value={user.emailVerified ? 'Yes' : 'Not yet'} />
-        {!user.isAdmin ? <Row label="Student ID" value={user.studentId || '—'} /> : null}
+        {!user.isStaff && !user.isAdmin ? <Row label="Student ID" value={user.studentId || '—'} /> : null}
         <View style={{ marginTop: 14 }}><Button title="Save changes" onPress={save} loading={busy === 'save'} /></View>
         {!user.emailVerified ? <Button title="Resend confirmation email" variant="ghost" onPress={resend} loading={busy === 'verify'} style={{ marginTop: 10 }} /> : null}
       </Card>
@@ -307,8 +307,8 @@ export function ProfileScreen() {
         <PasswordField label="Confirm new password" value={pw.confirm} onChangeText={(v) => setPw((p) => ({ ...p, confirm: v }))} autoComplete="password-new" />
         <Button title="Change password" onPress={changePw} loading={busy === 'pw'} disabled={!pw.current || !pw.next} />
       </Card>
-      {/* Students stay signed in on their phone; only the administrator can log out. */}
-      {user.isAdmin ? <Button title="Log out" variant="ghost" onPress={confirmLogout} /> : null}
+      {/* Students stay signed in on their phone; only the administrator and the college owner can log out. */}
+      {user.isStaff || user.isAdmin ? <Button title="Log out" variant="ghost" onPress={confirmLogout} /> : null}
     </Screen>
   );
 }

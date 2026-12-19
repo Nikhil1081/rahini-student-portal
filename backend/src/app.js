@@ -10,6 +10,7 @@ import { limit, priority } from './limits.js';
 import { auth } from './routes/auth.js';
 import { student } from './routes/student.js';
 import { admin, download } from './routes/admin.js';
+import { staff, files } from './routes/staff.js';
 import { service } from './routes/service.js';
 import { pages } from './routes/pages.js';
 
@@ -63,6 +64,8 @@ export function createApp() {
   app.use('/api/auth', auth);
   app.use('/api/admin', priority('normal'), admin);
   app.use('/api/download', download);
+  app.use('/api/staff', priority('normal'), staff);
+  app.use('/api/files', files);
   app.use('/api/v1/service', priority('normal'), service);
   app.use('/api', priority('normal'), student);
   app.use('/', pages);
