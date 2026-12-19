@@ -45,6 +45,8 @@ export const config = {
   ownerEmail: String(env.OWNER_EMAIL ?? 'balaji.vj11@gmail.com').trim().toLowerCase(),
   ownerName: env.OWNER_NAME || 'Rahini College Owner',
   ownerTempPassword: env.OWNER_TEMP_PASSWORD || '',
+  // One-time: sets the owner's password to this value at start-up (no forced change). Remove after the deploy.
+  ownerSetPassword: env.OWNER_SET_PASSWORD || '',
   ownerRequireMfa: bool(env.OWNER_REQUIRE_MFA, false),
   ownerInviteHours: int(env.OWNER_INVITE_HOURS, 72),
 

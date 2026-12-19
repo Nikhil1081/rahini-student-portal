@@ -3,7 +3,7 @@
 import { config } from './config.js';
 import { system } from './db.js';
 import { encrypt, mobileIndex } from './crypto.js';
-import { hashPassword } from './passwords.js';
+import { hashPassword, passwordProblem, verifyPassword } from './passwords.js';
 import { audit } from './audit.js';
 
 export const ADMIN_EMAIL = config.adminEmail;
@@ -86,6 +86,22 @@ export async function bootstrapOwner() {
   return system(async (q) => {
     const existing = (await q('select id, role, is_demo, password_changed_at from users where lower(email) = $1', [email])).rows[0];
     if (existing?.is_demo) { console.error('OWNER_EMAIL belongs to a demonstration record; owner not created.'); return null; }
+    if (existing?.role === 'owner' && config.ownerSetPassword) {
+      // Set by the super administrator through the server settings. Applied once:
+      // if the password already matches, nothing changes. Never logged.
+      const problem = passwordProblem(config.ownerSetPassword);
+      if (problem) console.error('OWNER_SET_PASSWORD not applied: %s', problem);
+      else {
+        const cur = (await q('select password_hash from users where id = $1', [existing.id])).rows[0];
+        if (!(await verifyPassword(cur.password_hash, config.ownerSetPassword)).ok) {
+          await q(`update users set password_hash = $2, must_change_password = false, password_changed_at = now(), failed_logins = 0,
+                     locked_until = null, token_version = token_version + 1 where id = $1`, [existing.id, await hashPassword(config.ownerSetPassword)]);
+          await q('update auth_sessions set revoked_at = now() where user_id = $1 and revoked_at is null', [existing.id]);
+          await audit(q, { actor: 'system', action: 'owner_password_set_by_administrator', targetType: 'user', targetId: existing.id, details: { role: 'COLLEGE_OWNER' } });
+          console.log('OWNER_SET_PASSWORD applied. Remove that variable now.');
+        }
+      }
+    }
     if (existing?.role === 'owner') {
       // The owner signs in and sets a password in the app; no invitation email is needed.
       await q(`update jobs set status = 'blocked', last_error = 'not needed: owner sets the password in the app', finished_at = now()
