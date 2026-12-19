@@ -307,8 +307,8 @@ export function ProfileScreen() {
         <PasswordField label="Confirm new password" value={pw.confirm} onChangeText={(v) => setPw((p) => ({ ...p, confirm: v }))} autoComplete="password-new" />
         <Button title="Change password" onPress={changePw} loading={busy === 'pw'} disabled={!pw.current || !pw.next} />
       </Card>
-      {/* Students stay signed in on their phone; only the administrator and the college owner can log out. */}
-      {user.isStaff || user.isAdmin ? <Button title="Log out" variant="ghost" onPress={confirmLogout} /> : null}
+      {/* Everyone stays signed in until they choose to log out. */}
+      <Button title="Log out" variant="ghost" onPress={confirmLogout} />
     </Screen>
   );
 }
