@@ -137,3 +137,18 @@ then runs on the new database (`src/moveDatabase.js`). The log ends with
 "Database move complete". If anything fails the deploy fails, the running version
 stays on the old database, and the next deploy copies again. Keep
 `NEW_DATABASE_URL` set afterwards: it is the database in use from then on.
+
+## Two apps: students and management
+
+| | Students | Management (super admin, college owner) |
+|---|---|---|
+| Website | `/` | `/manage` |
+| Android | `Rahini-Student-Portal.apk` (`com.rahiniedu.student`) | `Rahini-Admin.apk` (`com.rahiniedu.admin`) |
+| Windows | `Rahini-Student-Portal-setup.exe` / `-portable.exe` | `Rahini-Admin-setup.exe` / `-portable.exe` |
+
+One codebase: `APP_VARIANT` and `EXPO_PUBLIC_APP_VARIANT` (`student` or `admin`) select
+the phone app (`mobile/app.config.js`, `mobile/src/variant.js`), `APP_VARIANT` the Windows
+app (`desktop/electron-builder.config.js`). The student APK does not contain the
+management screens. This is a separation of screens; access itself is decided by the
+server for every request. Both workflows upload to the GitHub release `downloads`,
+replacing the previous files, so the links stay the same.

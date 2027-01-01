@@ -14,7 +14,15 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: student, file: Rahini-Student-Portal.apk, title: Rahini Student Portal }
+          - { variant: admin, file: Rahini-Admin.apk, title: Rahini Admin }
     env:
+      APP_VARIANT: ${{ matrix.variant }}
+      EXPO_PUBLIC_APP_VARIANT: ${{ matrix.variant }}
       EXPO_PUBLIC_API_URL: https://rahini-api.onrender.com/api
       CI: 'true'
     steps:
@@ -47,19 +55,15 @@ jobs:
             exit 1; }
 
       - name: Rename APK
-        run: cp mobile/android/app/build/outputs/apk/release/app-release.apk rahini-student-portal.apk
+        run: cp mobile/android/app/build/outputs/apk/release/app-release.apk ${{ matrix.file }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rahini-student-portal-apk
-          path: rahini-student-portal.apk
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
 
-      - name: Publish as GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-build-${{ github.run_number }}
-          name: Rahini Student Portal APK (build ${{ github.run_number }})
-          body: |
-            Android test build. Uses the live API at https://rahini-api.onrender.com/api.
-            Demo login: student.demo@rahini.test / Demo@1234
-          files: rahini-student-portal.apk
+      # One release that always holds the newest files, so shared links keep working.
+      - name: Publish to the downloads release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload downloads ${{ matrix.file }} --clobber --repo ${{ github.repository }}

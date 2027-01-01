@@ -7,6 +7,7 @@ import { Button, Card, Choice, Field, Msg, PasswordField, Screen, Title, colors 
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 import { LOGO_URI } from '../logo';
+import { APP_TITLE, IS_ADMIN_APP } from '../variant';
 const logo = { uri: LOGO_URI, width: 327, height: 97 };
 
 export function LoginScreen({ navigation }) {
@@ -33,7 +34,7 @@ export function LoginScreen({ navigation }) {
   return (
     <Screen>
       <Image source={logo} style={{ width: 218, height: 65, alignSelf: 'center', marginBottom: 16 }} resizeMode="contain" accessibilityLabel="Rahini Paramedical College" fadeDuration={0} />
-      <Title eyebrow="Rahini Paramedical College">Student login</Title>
+      <Title eyebrow="Rahini Paramedical College">{IS_ADMIN_APP ? 'Management login' : 'Student login'}</Title>
       <Card>
         <Msg type="err">{err}</Msg>
         <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
@@ -42,7 +43,7 @@ export function LoginScreen({ navigation }) {
       </Card>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Pressable onPress={() => navigation.navigate('Forgot')} hitSlop={10}><Text style={{ color: colors.brand, fontWeight: '600' }}>Forgot password?</Text></Pressable>
-        <Pressable onPress={() => navigation.navigate('Register')} hitSlop={10}><Text style={{ color: colors.brand, fontWeight: '600' }}>New student? Register</Text></Pressable>
+        {IS_ADMIN_APP ? null : <Pressable onPress={() => navigation.navigate('Register')} hitSlop={10}><Text style={{ color: colors.brand, fontWeight: '600' }}>New student? Register</Text></Pressable>}
       </View>
     </Screen>
   );

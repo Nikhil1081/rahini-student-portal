@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, getPathFromState, getStateFromPath } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { AuthProvider, isAdmin, isStaff, useAuth } from './src/auth';
 import { LoginScreen, MfaScreen, RegisterScreen, ForgotScreen } from './src/screens/auth';
 import { HomeScreen, ReferScreen, CoursesScreen, FeesScreen, ProfileScreen } from './src/screens/main';
 import { colors, Button, Card, Screen, Title } from './src/ui';
+import { APP_TITLE, IS_ADMIN_APP, MANAGE_PATH, openOtherPortal } from './src/variant';
 import { Text } from 'react-native';
 
 const AuthStack = createNativeStackNavigator();
@@ -17,18 +18,38 @@ const Tabs = createBottomTabNavigator();
 
 const headerStyle = { headerTintColor: colors.brandInk, headerStyle: { backgroundColor: colors.surface }, headerTitleStyle: { fontWeight: '700' }, animation: 'fade' };
 
-// Opening rahini://register?code=ABC2345 fills in the referral code.
-const linking = {
+// Management screens. In the student phone app this is null and the bundler
+// leaves their code out of the APK altogether.
+const staffScreens = process.env.EXPO_PUBLIC_APP_VARIANT === 'student' ? null : () => require('./src/screens/staff');
+const adminScreens = process.env.EXPO_PUBLIC_APP_VARIANT === 'student' ? null : () => require('./src/screens/admin');
+
+// Website addresses: students at /, management under /manage.
+const linking = IS_ADMIN_APP ? {
+  prefixes: ['rahiniadmin://'],
+  config: {
+    screens: {
+      Login: 'login',
+      Admin: {
+        initialRouteName: 'StaffHome',
+        screens: Object.fromEntries(['StaffHome', 'Reports', 'StaffSecurity', 'DemoData', 'Users', 'AdminHome', 'Leads', 'Health', 'Security', 'ApiKeys', 'Settings'].map((n) => [n, `Admin/${n}`]))
+      },
+      Courses: 'Courses',
+      Profile: 'Profile'
+    }
+  },
+  getStateFromPath: (path, options) => getStateFromPath(path.replace(/^\/?manage(?=\/|$|\?)/, '') || '/', options),
+  getPathFromState: (state, options) => MANAGE_PATH + getPathFromState(state, options)
+} : {
   prefixes: ['rahini://'],
-  config: { screens: { Register: 'register', Login: 'login' } }
+  config: { screens: { Register: 'register', Login: 'login', Home: 'Home', Refer: 'Refer', Courses: 'Courses', Fees: 'Fees', Profile: 'Profile' } }
 };
 
 function AuthFlow() {
   return (
     <AuthStack.Navigator screenOptions={headerStyle}>
-      <AuthStack.Screen name="Login" component={LoginScreen} options={{ title: 'Rahini Student Portal' }} />
+      <AuthStack.Screen name="Login" component={LoginScreen} options={{ title: APP_TITLE }} />
       <AuthStack.Screen name="Mfa" component={MfaScreen} options={{ title: 'Two-factor sign-in' }} />
-      <AuthStack.Screen name="Register" component={RegisterScreen} options={{ title: 'Register' }} />
+      {IS_ADMIN_APP ? null : <AuthStack.Screen name="Register" component={RegisterScreen} options={{ title: 'Register' }} />}
       <AuthStack.Screen name="Forgot" component={ForgotScreen} options={{ title: 'Forgot password' }} />
     </AuthStack.Navigator>
   );
@@ -41,8 +62,8 @@ function AuthFlow() {
 // every request regardless of what the app shows.
 function StaffFlow() {
   const { user } = useAuth();
-  const A = require('./src/screens/admin');
-  const S = require('./src/screens/staff');
+  const A = adminScreens();
+  const S = staffScreens();
   return (
     <AdminStack.Navigator screenOptions={headerStyle}>
       <AdminStack.Screen name="StaffHome" component={S.StaffHome} options={{ title: user.isAdmin ? 'Admin dashboard' : 'Owner dashboard' }} />
@@ -104,6 +125,25 @@ function PausedScreen() {
   );
 }
 
+// A student account in the admin app, or a management account in the student app.
+function WrongAppScreen() {
+  const { signOut } = useAuth();
+  const other = IS_ADMIN_APP ? 'student portal' : 'admin portal';
+  return (
+    <Screen>
+      <Title eyebrow="Rahini Paramedical College">{IS_ADMIN_APP ? 'This app is for college management' : 'This app is for students'}</Title>
+      <Card>
+        <Text style={{ color: colors.text, fontSize: 16, lineHeight: 24 }}>
+          {IS_ADMIN_APP ? 'You signed in with a student account.' : 'You signed in with a management account.'}
+          {openOtherPortal ? ` Please use the ${other}.` : ` Please use the ${IS_ADMIN_APP ? 'Rahini Student Portal' : 'Rahini Admin'} app.`}
+        </Text>
+      </Card>
+      {openOtherPortal ? <Button title={`Open the ${other}`} onPress={openOtherPortal} style={{ marginBottom: 10 }} /> : null}
+      <Button title="Log out" variant="ghost" onPress={signOut} />
+    </Screen>
+  );
+}
+
 function Root() {
   const { user, ready, paused } = useAuth();
   if (!ready) {
@@ -113,9 +153,10 @@ function Root() {
       </View>
     );
   }
+  if (user && isStaff(user) !== IS_ADMIN_APP) return <WrongAppScreen />;
   if (user && paused && !isAdmin(user)) return <PausedScreen />;
-  if (user && user.mustChangePassword) {
-    const S = require('./src/screens/staff');
+  if (user && user.mustChangePassword && staffScreens) {
+    const S = staffScreens();
     return <S.ForcePasswordScreen />;
   }
   return (

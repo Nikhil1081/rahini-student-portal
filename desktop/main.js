@@ -1,4 +1,4 @@
-// Rahini Student Portal for Windows.
+// Rahini Student Portal and Rahini Admin for Windows (package.json "rahiniApp" says which).
 // A secure window around the college's own website (the same server as the
 // phone app). It holds no data or credentials of its own; sign-in sessions live
 // in an HttpOnly cookie in this app's private storage, so users stay signed in
@@ -6,7 +6,10 @@
 const { app, BrowserWindow, Menu, dialog, session, shell } = require('electron');
 const path = require('node:path');
 
-const START_URL = process.env.RAHINI_URL || 'https://rahini-api.onrender.com/';
+const IS_ADMIN = (process.env.RAHINI_APP || require('./package.json').rahiniApp) === 'admin';
+const TITLE = IS_ADMIN ? 'Rahini Admin' : 'Rahini Student Portal';
+const ICON = path.join(__dirname, 'build', IS_ADMIN ? 'icon-admin.png' : 'icon.png');
+const START_URL = new URL(IS_ADMIN ? '/manage' : '/', process.env.RAHINI_URL || 'https://rahini-api.onrender.com/').toString();
 const ORIGIN = new URL(START_URL).origin;
 const PARTITION = 'persist:rahini';
 let win = null;
@@ -19,8 +22,8 @@ function createWindow() {
     height: 860,
     minWidth: 420,
     minHeight: 600,
-    title: 'Rahini Student Portal',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    title: TITLE,
+    icon: ICON,
     backgroundColor: '#F6F8F7',
     autoHideMenuBar: true,
     show: false,
@@ -35,7 +38,7 @@ function createWindow() {
   // Exports and the print view open in their own window (downloads go to a Save dialog).
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (sameOrigin(url)) {
-      return { action: 'allow', overrideBrowserWindowOptions: { width: 1000, height: 800, autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 1000, height: 800, autoHideMenuBar: true, icon: ICON,
         webPreferences: { partition: PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true } } };
     }
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -48,7 +51,7 @@ function createWindow() {
   win.loadURL(START_URL);
 }
 
-app.setAppUserModelId('com.rahiniedu.desktop');
+app.setAppUserModelId(IS_ADMIN ? 'com.rahiniedu.desktop.admin' : 'com.rahiniedu.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
