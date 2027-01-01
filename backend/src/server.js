@@ -6,6 +6,9 @@ if (problems.length) {
   process.exit(1);
 }
 
+const { useNewDatabase, copyOldDatabase, finishMove } = await import('./moveDatabase.js');
+const move = useNewDatabase(); // before db.js opens its connections
+
 const { migrate, pool } = await import('./db.js');
 const { runBackfills } = await import('./backfill.js');
 const { bootstrapAdmin, bootstrapOwner } = await import('./admin.js');
@@ -18,6 +21,9 @@ const { listenForKeyChanges } = await import('./apiKeys.js');
 const { verifySmtp } = await import('./mailer.js');
 
 await migrate();
+const moved = move ? await copyOldDatabase(move) : null;
+if (moved) console.log(`Database copied and verified: ${moved.rows} rows in ${moved.tables} tables.`);
+else if (move) console.log('Running on the new database (move completed earlier).');
 await runBackfills();
 await bootstrapAdmin();
 await bootstrapOwner().catch((err) => console.error('College owner set-up failed:', err.message));
@@ -48,6 +54,10 @@ if (config.workerEnabled) {
   startMonitor();
 }
 
+if (moved) {
+  await finishMove((await import('./db.js')).system);
+  console.log('Database move complete. The old database is no longer used.');
+}
 const server = createApp().listen(config.port, () => console.log(`Rahini API listening on port ${config.port}`));
 server.requestTimeout = 30000;
 server.headersTimeout = 15000;

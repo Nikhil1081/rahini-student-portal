@@ -127,3 +127,13 @@ GitHub Actions builds an APK on every push to `mobile/` and attaches it to a
 GitHub release. The API address is set in `.github/workflows/android-apk.yml`
 (`EXPO_PUBLIC_API_URL`). For the Play Store, create an upload key and sign an
 app bundle (`eas build -p android --profile production`).
+
+## Moving to another PostgreSQL database (for example Neon)
+
+Set `NEW_DATABASE_URL` on the server and deploy; leave `DATABASE_URL` as it is. At
+start-up the server creates the tables in the new database, blocks writes on the
+old one, copies every table, compares a checksum of each table on both sides and
+then runs on the new database (`src/moveDatabase.js`). The log ends with
+"Database move complete". If anything fails the deploy fails, the running version
+stays on the old database, and the next deploy copies again. Keep
+`NEW_DATABASE_URL` set afterwards: it is the database in use from then on.

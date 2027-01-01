@@ -169,7 +169,7 @@ export function clearKeyCache() { cache.clear(); }
 
 /** Listens for revoke/rotate on every instance; on a lost connection, clears the cache and reconnects. */
 export async function listenForKeyChanges() {
-  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: config.databaseSsl ? { rejectUnauthorized: false } : false });
+  const client = new pg.Client({ connectionString: config.databaseUrl, ssl: config.databaseSsl ? { rejectUnauthorized: config.databaseSslVerify } : false });
   client.on('notification', (msg) => { if (msg.channel === 'api_key_changed') cache.delete(msg.payload); });
   client.on('error', (err) => {
     console.error('api key listener lost', err.message);

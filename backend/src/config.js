@@ -18,6 +18,10 @@ export const config = {
 
   databaseUrl: env.DATABASE_URL,
   databaseSsl: bool(env.DATABASE_SSL),
+  databaseSslVerify: false,
+  // One-time move to another database (see moveDatabase.js). Keep it set afterwards:
+  // once the move is complete this is the database the server runs on.
+  newDatabaseUrl: env.NEW_DATABASE_URL || '',
   dbPoolMax: int(env.DB_POOL_MAX, 20),
   dbStorageLimitMb: int(env.DB_STORAGE_LIMIT_MB, 1024),
 

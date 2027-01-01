@@ -9,7 +9,7 @@ const MIGRATIONS_DIR = path.join(here, '..', 'migrations');
 
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
+  ssl: config.databaseSsl ? { rejectUnauthorized: config.databaseSslVerify } : false,
   max: config.dbPoolMax,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 15000, // a sleeping free database can take several seconds to answer
