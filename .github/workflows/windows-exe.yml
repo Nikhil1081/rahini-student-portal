@@ -38,11 +38,26 @@ jobs:
       - name: List output
         run: Get-ChildItem dist -Filter *.exe | Format-Table Name, Length
         shell: pwsh
-      # One release that always holds the newest files, so shared links keep working.
-      - name: Publish to the downloads release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $files = Get-ChildItem dist -Filter *.exe | ForEach-Object { $_.FullName }
-          gh release upload downloads $files --clobber --repo ${{ github.repository }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.variant }}
+          path: desktop/dist/*.exe
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: exes
+          merge-multiple: true
+      - name: Publish as GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-build-${{ github.run_number }}
+          name: Rahini Windows apps (build ${{ github.run_number }})
+          body: |
+            Students: Rahini-Student-Portal-setup.exe (or -portable.exe, no installation)
+            Management (administrator and college owner): Rahini-Admin-setup.exe (or -portable.exe)
+          files: exes/*.exe

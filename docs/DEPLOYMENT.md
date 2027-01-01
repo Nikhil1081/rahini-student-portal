@@ -150,5 +150,5 @@ One codebase: `APP_VARIANT` and `EXPO_PUBLIC_APP_VARIANT` (`student` or `admin`)
 the phone app (`mobile/app.config.js`, `mobile/src/variant.js`), `APP_VARIANT` the Windows
 app (`desktop/electron-builder.config.js`). The student APK does not contain the
 management screens. This is a separation of screens; access itself is decided by the
-server for every request. Both workflows upload to the GitHub release `downloads`,
-replacing the previous files, so the links stay the same.
+server for every request. Each workflow publishes both of its apps in one
+GitHub release per build (`apk-build-N`, `windows-build-N`).
